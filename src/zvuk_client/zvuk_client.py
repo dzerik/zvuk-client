@@ -24,7 +24,7 @@ from . import zvuk_catalogue as catalog
 from ._i18n import Localized, playlist_label, tr
 from ._rate import RateLimit
 from .discovery import Discovery
-from .errors import OperationError, TransportError, api_call
+from .errors import OperationError, RateLimitError, TransportError, api_call
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -140,16 +140,21 @@ class ZvukClient(Localized):
         self,
         *,
         language: str = "en",
+        rate_limit: float | RateLimit | None = None,
         device_id: str | None = None,
         ssl_context: SSLContext | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         """Create the client. HTTP resources are allocated on first use."""
         super().__init__(language)
+        self._rate = (
+            rate_limit
+            if isinstance(rate_limit, RateLimit)
+            else RateLimit(rate_limit, language=self.language)
+        )
         self._device_headers = device.headers(device_id, self.language)
         self._ssl_context = ssl_context
         self.discover = Discovery(self)
-        self._rate = RateLimit()
         self._transport = transport
         self._token: str | None = None
         self._client: httpx.AsyncClient | None = None
@@ -200,6 +205,8 @@ class ZvukClient(Localized):
     @staticmethod
     def _transient(exc: BaseException) -> bool:
         """Only explicitly recoverable failures may use stale search results."""
+        if isinstance(exc, RateLimitError):
+            return True
         if isinstance(exc, TransportError):
             return exc.code in ("connection_failed", "timeout") or (
                 exc.code == "http_error" and exc.status in _TRANSIENT_STATUS
@@ -231,9 +238,10 @@ class ZvukClient(Localized):
                                 or redirect.url.userinfo
                             ):
                                 raise OperationError("invalid_redirect")
+                            await self._rate.wait()
                             resp = await self._http().send(redirect)
-                        self._rate.observe(resp)
                         device.check_failure(resp)
+                        self._rate.observe(resp, last_attempt=attempt == 2)
                         if resp.status_code == 401 and auth and not refreshed:
                             refreshed = True
                             # Another concurrent request may already have refreshed it.
@@ -245,6 +253,8 @@ class ZvukClient(Localized):
                                 continue
                         resp.raise_for_status()
                         return resp
+                    except RateLimitError:
+                        raise
                     except httpx.HTTPError as exc:
                         if not self._transient(exc) or attempt == 2:
                             raise

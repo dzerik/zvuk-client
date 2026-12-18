@@ -6,7 +6,7 @@ import sys
 import tomllib
 from pathlib import Path
 from types import UnionType
-from typing import get_args, get_origin, get_type_hints, is_typeddict
+from typing import Literal, get_args, get_origin, get_type_hints, is_typeddict
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs/openapi.json"
@@ -18,6 +18,11 @@ PRIMITIVES = {str: "string", int: "integer", bool: "boolean", type(None): "null"
 
 def schema(model):
     """Fail on unknown types instead of silently publishing a weaker contract."""
+    if get_origin(model) is Literal:
+        values = list(get_args(model))
+        if not values or not all(type(v) is str for v in values):
+            raise TypeError(model)
+        return {"type": "string", "enum": values}
     if is_typeddict(model):
         result = {
             "type": "object",
@@ -35,7 +40,7 @@ def operation(endpoint):
     parameters = []
     for name, hint in get_type_hints(endpoint.params).items():
         value = schema(hint)
-        if name == "track_id":
+        if name in ("id", "track_id"):
             value["pattern"] = f"^{tiny.ID_PATTERN}$"
         parameters.append(
             {

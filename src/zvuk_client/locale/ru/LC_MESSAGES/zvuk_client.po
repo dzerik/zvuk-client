@@ -249,8 +249,8 @@ msgstr "Недопустимый адрес аудио Zvuk."
 msgid "Expected an unencrypted HLS recording."
 msgstr "Ожидалась незашифрованная запись HLS."
 
-msgid "The audio client is closed."
-msgstr "Клиент аудио закрыт."
+msgid "The client is closed."
+msgstr "Клиент закрыт."
 
 msgid "The Zvuk device limit has been reached."
 msgstr "Достигнут лимит устройств Zvuk."
@@ -359,3 +359,27 @@ msgstr "Ошибка доступа к файлам сессии. Проверь
 
 msgid "Use the selected profile for --apply"
 msgstr "Использовать выбранный профиль для --apply"
+
+msgid "The requested music item was not returned by Zvuk."
+msgstr "Zvuk не вернул запрошенный объект каталога."
+
+msgid "Choose a search limit from 1 to 50."
+msgstr "Укажите число результатов поиска от 1 до 50."
+
+msgid "Select graphql or tiny as the audio source."
+msgstr "Выберите источник аудио graphql или tiny."
+
+msgid "Set a finite positive request rate."
+msgstr "Укажите конечное положительное число запросов в секунду."
+
+msgid "Zvuk returned an access check instead of API data (HTTP {status})."
+msgstr "Вместо данных API сервис Zvuk вернул проверку доступа (HTTP {status})."
+
+msgid "Zvuk is limiting requests. Try again later."
+msgstr "Zvuk ограничил частоту запросов. Повторите попытку позже."
+
+msgid "Use Client with await inside a running event loop."
+msgstr "В запущенном цикле событий используйте Client с await."
+
+msgid "Use the synchronous client in the thread that created it."
+msgstr "Используйте синхронный клиент в создавшем его потоке."

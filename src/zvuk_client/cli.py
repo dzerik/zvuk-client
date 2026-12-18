@@ -13,6 +13,7 @@ import httpx
 from . import Client, OperationError, RequestedQuality, ZvukError, operations
 from ._cli_auth import Store, login
 from ._i18n import normalize, tr, using_language
+from .audio import StreamSource
 
 
 async def run(args: argparse.Namespace) -> Any:
@@ -55,7 +56,7 @@ async def run(args: argparse.Namespace) -> Any:
         if args.command == "query":
             return await client.execute(args.name, variables)
         stream = await client.tracks.stream(
-            args.id, quality=args.quality, allow_preview=args.allow_preview
+            args.id, quality=args.quality, allow_preview=args.allow_preview, source=args.source
         )
         data: dict[str, Any] = {
             "track_id": stream.track_id,
@@ -90,7 +91,7 @@ class _Parser(argparse.ArgumentParser):
             "status": tr("Show the session source without contacting Zvuk"),
             "logout": tr("Remove the saved token locally and keep the device ID"),
             "operations": tr("List operations and variable types"),
-            "stream ID [--quality LEVEL] [--allow-preview] [--probe] [--show-url]": tr(
+            "stream ID [--source {graphql,tiny}] [--quality LEVEL] [--allow-preview] [--probe] [--show-url]": tr(
                 "Inspect a track. Signed links are hidden unless you pass --show-url."
             ),
             "search TEXT [--limit 1..50]": tr("Guest search"),
@@ -138,6 +139,7 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
         search.add_argument("--limit", type=int, choices=range(1, 51), default=8)
         stream = commands.add_parser("stream", allow_abbrev=False)
         stream.add_argument("id")
+        stream.add_argument("--source", choices=get_args(StreamSource), default="graphql")
         stream.add_argument("--quality", choices=get_args(RequestedQuality), default="auto")
         stream.add_argument("--allow-preview", action="store_true")
         stream.add_argument("--probe", action="store_true")

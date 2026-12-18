@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "zvuk-client"
-version = "1.0.0"
-description = "Unofficial async Python client for the Zvuk music service"
+version = "1.1.0"
+description = "Unofficial Python client for the Zvuk music service with synchronous and asynchronous APIs"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -25,6 +25,12 @@ classifiers = [
   "Topic :: Multimedia :: Sound/Audio",
   "Typing :: Typed",
 ]
+
+[project.urls]
+Repository = "https://github.com/dzerik/zvuk-client"
+Documentation = "https://github.com/dzerik/zvuk-client#readme"
+Issues = "https://github.com/dzerik/zvuk-client/issues"
+Changelog = "https://github.com/dzerik/zvuk-client/blob/main/CHANGELOG.md"
 
 [project.scripts]
 zvuk-client = "zvuk_client.cli:main"

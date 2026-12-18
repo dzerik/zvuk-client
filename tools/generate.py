@@ -19,6 +19,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 from ._executor import OMIT, Executor, Operation, Unset, Variable
+from ._sync_base import Blocking, blocking
 
 operations = MappingProxyType({
 '''
@@ -53,6 +54,10 @@ def annotation(gql: str) -> str:
 def generate() -> str:
     index = [HEADER]
     methods = ["class Operations(Executor):"]
+    sync = [
+        "class SyncOperations(Blocking[Operations]):",
+        "    execute = blocking(Operations.execute)",
+    ]
     seen = set()
     for path in sorted((PACKAGE / "operations").glob("*.graphql")):
         document = parse(path.read_text(encoding="utf-8"))
@@ -62,6 +67,7 @@ def generate() -> str:
         if method in seen:
             raise ValueError(f"Duplicate method {method}")
         seen.add(method)
+        sync.append(f"    {method} = blocking(Operations.{method})")
         kind = op.operation.value
         write = kind == "mutation" or name in {
             "synthesisPlaylistBuild",
@@ -92,7 +98,7 @@ def generate() -> str:
         methods.append(
             f"        return await self.execute({name!r}, {{{', '.join(payload)}}}{args})"
         )
-    code = "\n".join([*index, "})", *methods])
+    code = "\n".join([*index, "})", *methods, *sync])
     return subprocess.run(
         [sys.executable, "-m", "ruff", "format", "--stdin-filename", str(OUTPUT), "-"],
         input=code,

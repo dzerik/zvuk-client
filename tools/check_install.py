@@ -9,7 +9,24 @@ from importlib.resources import files
 
 import httpx
 
-from zvuk_client import Client, OperationError, operations
+from zvuk_client import Client, OperationError, SyncClient, Track, operations
+
+
+def check_script():
+    """Verify synchronous bindings from the installed package without network access."""
+
+    def reply(request):
+        if request.url.path == "/api/tiny/profile":
+            return httpx.Response(200, json={"result": {"token": "guest"}})
+        assert "getTracks" in json.loads(request.content)["query"]
+        return httpx.Response(
+            200, json={"data": {"getTracks": [{"id": "42", "title": "Hells Bells"}]}}
+        )
+
+    with SyncClient(transport=httpx.MockTransport(reply)) as client:
+        track = client.get_track(42)
+        assert isinstance(track, Track) and track.title == "Hells Bells"
+        assert client.api.get_tracks(ids=[42])["getTracks"][0]["id"] == "42"
 
 
 async def check():
@@ -58,4 +75,5 @@ async def check():
 
 
 if __name__ == "__main__":
+    check_script()
     asyncio.run(check())

@@ -14,6 +14,7 @@ import httpx
 
 from . import device
 from ._i18n import Localized
+from ._rate import RateLimit
 from .errors import OperationError, TransportError, api_call
 from .zvuk_catalogue import USER_AGENT
 
@@ -35,10 +36,16 @@ class DeviceLogin(Localized):
         *,
         device_id: str | None = None,
         language: str = "en",
+        rate_limit: float | RateLimit | None = None,
         ssl_context: SSLContext | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
         super().__init__(language)
+        self._rate = (
+            rate_limit
+            if isinstance(rate_limit, RateLimit)
+            else RateLimit(rate_limit, language=self.language)
+        )
         self._id = device_id if device_id is not None else str(uuid4())
         device.headers(self._id, self.language)
         self._ssl = ssl_context
@@ -95,6 +102,7 @@ class DeviceLogin(Localized):
             async with asyncio.timeout(12):
                 cookies = self._cookies
                 for attempt in range(2):
+                    await self._rate.wait()
                     cookies.set_cookie_header(request)
                     response = await self._transport.handle_async_request(request)
                     response.request = request
@@ -110,13 +118,14 @@ class DeviceLogin(Localized):
                         raise OperationError("login_failed")
                     request.headers.pop("Cookie", None)
                 try:
-                    if token and response.is_success:
-                        return {}
                     raw = bytearray()
                     async for chunk in response.aiter_bytes(4096):
                         raw.extend(chunk)
                         if len(raw) > 65536:
                             raise OperationError("login_failed")
+                    self._rate.observe(response, body=bytes(raw))
+                    if token and response.is_success:
+                        return {}
                     data = httpx.Response(response.status_code, content=bytes(raw)).json()
                     device.check_limit(data)
                     if response.is_success and isinstance(data, dict):
@@ -125,7 +134,7 @@ class DeviceLogin(Localized):
                             return result
                 finally:
                     await response.aclose()
-        except OperationError:
+        except (OperationError, TransportError):
             raise
         except (TimeoutError, httpx.TimeoutException):
             raise TransportError("timeout") from None

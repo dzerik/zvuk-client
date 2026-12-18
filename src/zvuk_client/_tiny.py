@@ -1,7 +1,7 @@
 """HTTP contracts for the subset of Tiny used by the client."""
 
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 BASE_URL = "https://zvuk.com/api/"
 AUTH_HEADER = "X-Auth-Token"
@@ -20,6 +20,26 @@ class SearchParams(TypedDict):
 
 class LyricsParams(TypedDict):
     track_id: str
+
+
+DirectQuality = Literal["mid", "high", "flac"]
+
+
+class StreamParams(TypedDict):
+    id: str
+    quality: DirectQuality
+
+
+class StreamResult(TypedDict, total=False):
+    stream: str
+    quality: str
+    duration: int
+    expire: str
+    expireDelta: int
+
+
+class StreamResponse(TypedDict):
+    result: StreamResult
 
 
 class Identity(TypedDict, total=False):
@@ -81,4 +101,10 @@ SEARCH = Endpoint("tiny/search", SearchParams, SearchResponse, "Search the catal
 LYRICS = Endpoint(
     "tiny/lyrics", LyricsParams, LyricsResponse, "Get lyrics and an optional translation"
 )
-ENDPOINTS = (PROFILE, SEARCH, LYRICS)
+STREAM = Endpoint(
+    "tiny/track/stream",
+    StreamParams,
+    StreamResponse,
+    "Request an authorized progressive stream link",
+)
+ENDPOINTS = (PROFILE, SEARCH, LYRICS, STREAM)

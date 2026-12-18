@@ -18,7 +18,8 @@ from . import zvuk_personal_queries as query
 from . import zvuk_social as social
 from ._i18n import Localized
 from ._rate import RateLimit
-from .errors import ZvukError, api_call
+from .errors import PersonalError as PersonalError
+from .errors import TransportError, api_call
 
 # Виртуальные плейлисты раздела «Для вас».
 _FOR_YOU = ("3", "4", "6", "11", "12", "13", "14", "15")
@@ -26,10 +27,6 @@ _MAX_IDS = 2000
 _INVALID = "invalid_response"
 _AUTH = "auth_required"
 Json = dict[str, Any]
-
-
-class PersonalError(ZvukError):
-    """A safe account error containing no response body, headers or URLs."""
 
 
 class TrackUnavailable(PersonalError):
@@ -182,18 +179,23 @@ class PersonalZvuk(Localized):
         token: str,
         *,
         language: str = "en",
+        rate_limit: float | RateLimit | None = None,
         device_id: str | None = None,
         ssl_context: SSLContext | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
         super().__init__(language)
+        self._rate = (
+            rate_limit
+            if isinstance(rate_limit, RateLimit)
+            else RateLimit(rate_limit, language=self.language)
+        )
         if not isinstance(token, str) or not re.fullmatch(r"[!-~]{1,4096}", token):
             raise PersonalAuthError(_AUTH, language=self.language)
         self._token = token
         self._owner: str | None = None
         self._profile: Json = {}
         self._verified = False
-        self._rate = RateLimit()
         self._atlas: httpx.AsyncClient | None = None
         self._transport = transport
         self._ssl_context = ssl_context
@@ -244,7 +246,7 @@ class PersonalZvuk(Localized):
         body = None
         try:
             async with asyncio.timeout(12):
-                await self._rate.wait()
+                await self._rate.wait(personal=True)
                 response = await self._http.request(
                     "POST" if payload is not None else "GET",
                     path,
@@ -252,14 +254,16 @@ class PersonalZvuk(Localized):
                     params=params,
                     headers={tiny.AUTH_HEADER: self._token},
                 )
-                self._rate.observe(response)
                 status = response.status_code
                 device.check_failure(response)
+                self._rate.observe(response, personal=True)
                 if 200 <= status < 300:
                     if raw:
                         body = self._redact(response.json())
                     else:
                         body = response.json(object_hook=self._fields)
+        except TransportError:
+            raise
         except (
             TimeoutError,
             httpx.HTTPError,
@@ -289,16 +293,22 @@ class PersonalZvuk(Localized):
     async def _open_session(self) -> None:
         """Initialize a dedicated cookie jar before sending credentials to the fixed API."""
         try:
+            await self._rate.wait(personal=True)
             response = await self._http.get(tiny.PROFILE.path)
             redirect = response.next_request
             if redirect is not None:
                 url = redirect.url
                 if (url.scheme, url.host, url.port) != ("https", "zvuk.com", None) or url.userinfo:
                     raise PersonalError(_INVALID)
+                await self._rate.wait(personal=True)
                 response = await self._http.send(redirect)
             device.check_failure(response)
+            self._rate.observe(response, personal=True)
             if response.is_success:
                 return
+            raise PersonalError("session_failed", status=response.status_code)
+        except TransportError:
+            raise
         except (httpx.HTTPError, httpx.InvalidURL, ValueError, OSError):
             pass
         raise PersonalError("session_failed")

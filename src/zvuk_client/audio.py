@@ -14,6 +14,7 @@ from typing import Any, Literal, get_args
 
 import httpx
 
+from . import _tiny as tiny
 from . import zvuk_catalogue as catalog
 from ._generated import Operations
 from ._i18n import Localized
@@ -24,7 +25,8 @@ from .zvuk_personal import PersonalAuthError, PersonalZvuk, TrackUnavailable, _f
 
 Quality = Literal["high", "mid", "flac", "hls", "preview"]
 RequestedQuality = Literal["auto", "high", "mid", "flac", "hls", "preview"]
-Key = tuple[str, RequestedQuality, bool]
+StreamSource = Literal["graphql", "tiny"]
+Key = tuple[str, RequestedQuality, bool, StreamSource]
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +41,11 @@ class AudioStream:
     _key: Key = field(repr=False, compare=False)
     _owner: Tracks = field(repr=False, compare=False)
     _info: AudioInfo | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def source(self) -> StreamSource:
+        """Endpoint that supplied the link. Retained when refreshing it."""
+        return self._key[3]
 
     @property
     def format(self) -> Literal["mp3", "flac", "hls"]:
@@ -140,16 +147,24 @@ class Tracks(Localized):
         *,
         quality: RequestedQuality = "auto",
         allow_preview: bool = False,
+        source: StreamSource = "graphql",
     ) -> AudioStream:
         """Choose a full track by default. A preview must be explicitly permitted."""
         tid = _id(track_id)
         if quality not in get_args(RequestedQuality) or type(allow_preview) is not bool:
             raise OperationError("invalid_quality")
+        if source not in get_args(StreamSource):
+            raise OperationError("invalid_stream_source")
+        if source == "tiny":
+            if allow_preview or quality in ("preview", "hls"):
+                raise OperationError("invalid_quality")
+            if quality == "auto":
+                quality = "high"
         if not allow_preview and quality == "preview":
             raise OperationError("invalid_quality")
         if self._account is None and not allow_preview:
             raise PersonalAuthError("auth_required")
-        return await self._resolve((tid, quality, allow_preview))
+        return await self._resolve((tid, quality, allow_preview, source))
 
     @api_call
     async def playable(
@@ -182,7 +197,7 @@ class Tracks(Localized):
         for quality in order:
             try:
                 stream = self._candidate(
-                    track, quality, allow_preview, (tid, quality, allow_preview)
+                    track, quality, allow_preview, (tid, quality, allow_preview, "graphql")
                 )
                 stream, info = await self._probe(stream)
             except TrackUnavailable:
@@ -203,6 +218,40 @@ class Tracks(Localized):
             if info.container and info.codec and (info.container, info.codec) in supported:
                 return replace(stream, _info=info)
         raise TrackUnavailable("track_unavailable")
+
+    async def _direct(self, tid: str, quality: RequestedQuality, key: Key) -> AudioStream:
+        """Resolve only a specifically requested, permitted progressive audio stream."""
+        if self._account is None:
+            raise PersonalAuthError("auth_required")
+        if quality not in ("mid", "high", "flac"):
+            raise OperationError("invalid_quality")
+        if not self._account._verified:
+            await self._account.validate()
+        body = await self._account._request(tiny.STREAM.path, id=tid, quality=quality)
+        result = catalog.obj(body.get("result"))
+        url = result.get("stream")
+        if (
+            not isinstance(url, str)
+            or not allowed(url)
+            or str(result.get("id", tid)) != tid
+            or result.get("quality", quality) != quality
+            or result.get("preview") in (True, url)
+            or result.get("is_preview")
+            or result.get("isPreview")
+            or result.get("drm")
+            or url == result.get("flacdrm")
+        ):
+            raise TrackUnavailable("track_unavailable")
+        duration = result.get("duration")
+        return AudioStream(
+            tid,
+            url,
+            quality,
+            duration if type(duration) is int and duration > 0 else None,
+            _expiry(result),
+            key,
+            self,
+        )
 
     async def _track(self, tid: str, quality: RequestedQuality) -> dict[str, Any]:
         data = await self._api.get_stream(
@@ -233,7 +282,7 @@ class Tracks(Localized):
 
     @api_call
     async def _resolve(self, key: Key, stale: AudioStream | None = None) -> AudioStream:
-        tid, quality, preview = key
+        tid, quality, preview, source = key
         async with self._locks[hash(tid) % len(self._locks)]:
             if self._closed:
                 raise OperationError("client_closed")
@@ -254,8 +303,11 @@ class Tracks(Localized):
                 for alias, (_, item) in list(self._cache.items()):
                     if item.url == stale.url:
                         del self._cache[alias]
-            track = await self._track(tid, quality)
-            stream = self._candidate(track, quality, preview, key)
+            if source == "tiny":
+                stream = await self._direct(tid, quality, key)
+            else:
+                track = await self._track(tid, quality)
+                stream = self._candidate(track, quality, preview, key)
             expires = stream.expires_at
             ttl = 60.0
             if expires is not None:

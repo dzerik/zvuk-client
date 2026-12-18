@@ -12,6 +12,14 @@ import httpx
 from ._i18n import Localized, tr, using_language
 
 _MESSAGES = {
+    "sync_thread": "Use the synchronous client in the thread that created it.",
+    "sync_in_async": "Use Client with await inside a running event loop.",
+    "rate_limited": "Zvuk is limiting requests. Try again later.",
+    "access_challenge": "Zvuk returned an access check instead of API data (HTTP {status}).",
+    "invalid_rate_limit": "Set a finite positive request rate.",
+    "invalid_stream_source": "Select graphql or tiny as the audio source.",
+    "invalid_search_limit": "Choose a search limit from 1 to 50.",
+    "item_not_found": "The requested music item was not returned by Zvuk.",
     "missing_session": "No saved session here. Use login with the same options.",
     "invalid_session": "Invalid session file. Use logout to remove it and login to sign in again.",
     "invalid_profile": "Use 1\u201348 letters (A\u2013Z), digits, underscores or hyphens. Start with a letter or digit.",
@@ -30,7 +38,7 @@ _MESSAGES = {
     "login_expired": "The sign-in code has expired. Start again.",
     "invalid_device_id": "Invalid Zvuk device ID.",
     "device_limit": "The Zvuk device limit has been reached.",
-    "client_closed": "The audio client is closed.",
+    "client_closed": "The client is closed.",
     "unsupported_hls": "Expected an unencrypted HLS recording.",
     "invalid_media_url": "Invalid Zvuk audio URL.",
     "range_mismatch": "The server did not return the requested audio bytes.",
@@ -109,6 +117,16 @@ class ZvukError(Exception):
         """Render the message in another language without changing this error."""
         return tr(_MESSAGES.get(self.code, "Zvuk request failed."), language).format(**self._params)
 
+    @property
+    def status(self) -> int | None:
+        """HTTP status, if a response was received."""
+        value = self._params.get("status")
+        return value if isinstance(value, int) else None
+
+
+class PersonalError(ZvukError):
+    """A safe account error containing no response body, headers or URLs."""
+
 
 class OperationError(ZvukError, ValueError):
     """Invalid operation, arguments, or mismatching provider response."""
@@ -117,11 +135,19 @@ class OperationError(ZvukError, ValueError):
 class TransportError(ZvukError, httpx.HTTPError):
     """Guest request failure without HTTP headers, response data or query strings."""
 
+
+class RateLimitError(TransportError):
+    """A request was rejected with HTTP 429. No automatic replay of writes."""
+
     @property
-    def status(self) -> int | None:
-        """HTTP status, if a response was received."""
-        value = self._params.get("status")
+    def retry_after(self) -> int | None:
+        """Suggested delay in seconds, when supplied by the service."""
+        value = self._params.get("retry_after")
         return value if isinstance(value, int) else None
+
+
+class PersonalRateLimitError(RateLimitError, PersonalError):
+    """The service rate-limited an authenticated request."""
 
 
 _S = TypeVar("_S", bound=Localized)

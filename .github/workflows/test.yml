@@ -16,7 +16,15 @@ jobs:
       - run: python -m pip install ".[test]" build twine
       - run: python tools/translations.py --check && python tools/generate.py --check && python tools/openapi.py --check
       - run: ruff check . && ruff format --check .
-      - run: mypy src/zvuk_client
+      - name: Enable audio format tests
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - run: mypy src/zvuk_client && mypy --strict tools/check_types.py
       - run: python -m pytest -q
       - run: python -m build && python -m twine check --strict dist/*
       - name: Install wheel and source archive separately

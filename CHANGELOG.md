@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 1.1.0
+
+### Added
+
+* `SyncClient` for scripts, including all 155 GraphQL operations, device login,
+  playlist iterators and audio streaming. Each instance owns one event loop.
+* Typed music search and lookup methods for tracks, artists, releases and
+  playlists on both clients. Batch track lookup preserves order and duplicates.
+* Shortcuts to like, unlike, hide and unhide a track on a signed-in account.
+* Optional Tiny audio source for authorized accounts in the SDK and CLI.
+  GraphQL remains the default. The OpenAPI reference includes the stream request.
+* Optional request pacing shared by catalogue, account and login requests.
+  Errors expose a retry delay for HTTP 429 and a separate `access_challenge`
+  code for HTTP 418 or unexpected HTML access pages.
+
 ## 1.0.0
 
 First packaged version under the name `zvuk-client`. Import `zvuk_client` in Python.
