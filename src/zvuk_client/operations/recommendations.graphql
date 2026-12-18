@@ -1,0 +1,6 @@
+query recommendations {
+  dynamicBlockV2(contentType: Music, blockName: DYNAMIC_BLOCK, itemType: [Playlist],
+                 segment: UNKNOWN, limit: 12, offset: 0) {
+    items { ... on Playlist { id } }
+  }
+}

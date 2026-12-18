@@ -1,0 +1,361 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: zvuk-client\n"
+"POT-Creation-Date: 2026-12-18 00:00+0000\n"
+"PO-Revision-Date: 2026-12-18 00:00+0000\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Your Zvuk session has expired."
+msgstr "Срок действия токена истёк."
+
+msgid "A signed-in Zvuk account is required."
+msgstr "Нужен авторизованный личный профиль Zvuk."
+
+msgid "Zvuk request failed."
+msgstr "Не удалось выполнить запрос к Zvuk."
+
+msgid "Zvuk returned incomplete or inconsistent data."
+msgstr "Zvuk вернул неполные или противоречивые данные."
+
+msgid "Invalid Zvuk identifier."
+msgstr "Некорректный идентификатор Zvuk."
+
+msgid "Invalid change parameters."
+msgstr "Некорректные параметры изменения."
+
+msgid "The title must be between 1 and 100 characters long."
+msgstr "Название должно содержать от 1 до 100 символов."
+
+msgid "A playlist can contain up to 2,000 tracks."
+msgstr "В плейлисте допускается до 2000 треков."
+
+msgid "Could not open a Zvuk session."
+msgstr "Не удалось открыть сессию Zvuk."
+
+msgid "Could not connect to Zvuk."
+msgstr "Не удалось связаться со Звуком."
+
+msgid "Zvuk rejected the request (HTTP {status})."
+msgstr "Запрос к Zvuk отклонён (HTTP {status})."
+
+msgid "This account cannot play the requested stream."
+msgstr "Поток недоступен для этого профиля."
+
+msgid "Too many tracks in a single request."
+msgstr "Слишком много треков на странице."
+
+msgid "Invalid catalogue page."
+msgstr "Некорректная страница каталога."
+
+msgid "The playlist was deleted."
+msgstr "Плейлист удалён."
+
+msgid "You can only edit your own playlists."
+msgstr "Можно менять только свои плейлисты."
+
+msgid "Invalid playlist offset."
+msgstr "Некорректное смещение плейлиста."
+
+msgid "Zvuk did not confirm the playlist change."
+msgstr "Zvuk не подтвердил изменение плейлиста."
+
+msgid "Zvuk did not confirm the change."
+msgstr "Zvuk не подтвердил изменение."
+
+msgid "The collection does not support this item type."
+msgstr "Этот тип не поддерживается в коллекции."
+
+msgid "You can only hide tracks and artists."
+msgstr "Скрывать можно только треки и исполнителей."
+
+msgid "Select at least one track."
+msgstr "Не выбраны треки."
+
+msgid "The playlist has changed. Open it again."
+msgstr "Состав плейлиста изменился. Откройте его заново."
+
+msgid "Variables must be a JSON object."
+msgstr "Переменные должны быть объектом JSON."
+
+msgid "Unknown GraphQL variable."
+msgstr "Неизвестная переменная GraphQL."
+
+msgid "Variables must be JSON serializable."
+msgstr "Переменные несовместимы с JSON."
+
+msgid "Unknown GraphQL operation."
+msgstr "Неизвестная операция GraphQL."
+
+msgid "Writing requires a user token."
+msgstr "Для записи нужен токен пользователя."
+
+msgid "Pass confirm=True to allow changes."
+msgstr "Для записи передайте confirm=True."
+
+msgid "Supply {name} ({type})."
+msgstr "Укажите {name} ({type})."
+
+msgid "Invalid value for {name}. Expected {type}."
+msgstr "Неверное значение {name}, ожидается {type}."
+
+msgid "Missing identifier in the Zvuk response."
+msgstr "Нет идентификатора в ответе Zvuk."
+
+msgid "Missing title in the Zvuk response."
+msgstr "Нет названия в ответе Zvuk."
+
+msgid "Invalid artist list."
+msgstr "Некорректный список исполнителей."
+
+msgid "Page size must be 1–100 and offset must be non-negative."
+msgstr "Размер страницы 1–100, смещение неотрицательное."
+
+msgid "Playlist not found."
+msgstr "Плейлист не найден."
+
+msgid "Invalid playlist page."
+msgstr "Некорректная страница плейлиста."
+
+msgid "This section of Zvuk is unavailable."
+msgstr "Раздел Zvuk недоступен."
+
+msgid "Enter a search term of 1–200 characters."
+msgstr "Введите запрос длиной до 200 символов."
+
+msgid "Provide a book or podcast ID."
+msgstr "Нужен идентификатор книги или подкаста."
+
+msgid "Invalid offset."
+msgstr "Некорректное смещение."
+
+msgid "The guest profile did not include a token."
+msgstr "Zvuk: токен не найден в /profile"
+
+msgid "Invalid profile redirect."
+msgstr "Недопустимый адрес профиля."
+
+msgid "Zvuk request retry limit reached."
+msgstr "Zvuk: исчерпаны попытки запроса"
+
+msgid "Invalid GraphQL response."
+msgstr "Zvuk: неверный GraphQL ответ"
+
+msgid "Zvuk returned a GraphQL error."
+msgstr "Zvuk: ошибка GraphQL"
+
+msgid "Invalid GraphQL data."
+msgstr "Zvuk: неверный GraphQL data"
+
+msgid "Unknown music type."
+msgstr "Неизвестный тип музыки."
+
+msgid "Invalid radio offset."
+msgstr "Некорректное смещение радио"
+
+msgid "Mood and energy must be between 0 and 1."
+msgstr "Настроение и энергия должны быть от 0 до 1"
+
+msgid "Invalid popularity value."
+msgstr "Некорректная популярность"
+
+msgid "Unknown radio source."
+msgstr "Неизвестный источник радио"
+
+msgid "Invalid REST response."
+msgstr "Zvuk: неверный REST ответ"
+
+msgid "Search results are missing."
+msgstr "Zvuk: отсутствует search"
+
+msgid "The CLI only supports known read operations."
+msgstr "CLI поддерживает только известные операции чтения."
+
+msgid "The active Zvuk account has changed."
+msgstr "Аккаунт Zvuk изменился."
+
+msgid "Playlist"
+msgstr "Плейлист"
+
+msgid "{count} track"
+msgid_plural "{count} tracks"
+msgstr[0] "{count} трек"
+msgstr[1] "{count} трека"
+msgstr[2] "{count} треков"
+
+msgid "Artist"
+msgstr "Исполнитель"
+
+msgid "Album"
+msgstr "Альбом"
+
+msgid "Single"
+msgstr "Сингл"
+
+msgid "Audiobook"
+msgstr "Аудиокнига"
+
+msgid "Podcast"
+msgstr "Подкаст"
+
+msgid "Chapter"
+msgstr "Глава"
+
+msgid "Episode"
+msgstr "Выпуск"
+
+msgid "Zvuk request timed out."
+msgstr "Превышено время ожидания ответа Zvuk."
+
+msgid "Invalid arguments. Run zvuk-client --help."
+msgstr "Неверные аргументы. Выполните zvuk-client --help."
+
+msgid "Usage"
+msgstr "Использование"
+
+msgid "Guest search"
+msgstr "Гостевой поиск"
+
+msgid "List operations and variable types"
+msgstr "Список операций и типов переменных"
+
+msgid "Read a named operation with the selected account or as a guest."
+msgstr "Запрос по имени от выбранного аккаунта или от гостя."
+
+msgid "Choose the interface language. The default follows your environment."
+msgstr "Выбор языка интерфейса. По умолчанию используется язык окружения."
+
+msgid "Show this help and exit"
+msgstr "Показать эту справку и выйти"
+
+msgid "Check the JSON arguments and your connection to Zvuk."
+msgstr "Проверьте параметры JSON и доступность Zvuk."
+
+msgid "Invalid audio quality."
+msgstr "Неизвестное качество аудио."
+
+msgid "Invalid audio byte range or chunk size."
+msgstr "Неверный диапазон байтов или размер блока аудио."
+
+msgid "The server did not return the requested audio bytes."
+msgstr "Сервер не вернул запрошенные байты аудио."
+
+msgid "Invalid Zvuk audio URL."
+msgstr "Недопустимый адрес аудио Zvuk."
+
+msgid "Expected an unencrypted HLS recording."
+msgstr "Ожидалась незашифрованная запись HLS."
+
+msgid "The audio client is closed."
+msgstr "Клиент аудио закрыт."
+
+msgid "The Zvuk device limit has been reached."
+msgstr "Достигнут лимит устройств Zvuk."
+
+msgid "Invalid Zvuk device ID."
+msgstr "Некорректный идентификатор устройства Zvuk."
+
+msgid "Inspect a track. Signed links are hidden unless you pass --show-url."
+msgstr "Проверить аудио трека. Подписанные ссылки видны только с параметром --show-url."
+
+msgid "The sign-in code has expired. Start again."
+msgstr "Код входа истёк. Начните заново."
+
+msgid "Could not confirm the Zvuk sign-in."
+msgstr "Не удалось подтвердить вход в Zvuk."
+
+msgid "Invalid wave settings or playback feedback."
+msgstr "Некорректные настройки потока или данные о прослушивании."
+
+msgid "Unknown catalogue section."
+msgstr "Неизвестный раздел каталога."
+
+msgid "Enter a playlist description of 1–300 characters."
+msgstr "Введите описание плейлиста длиной от 1 до 300 символов."
+
+msgid "The taste map is unavailable for this profile."
+msgstr "Атлас вкуса недоступен для этого профиля."
+
+msgid "Check the library export, overrides and migration report."
+msgstr "Проверьте выгрузку медиатеки, ручные соответствия и отчёт о переносе."
+
+msgid "This checkpoint belongs to a different plan or account."
+msgstr "Эта контрольная точка относится к другому плану или аккаунту."
+
+msgid "Write {step} is unconfirmed. Check your Zvuk library before resuming."
+msgstr "Операция {step} не подтверждена. Перед продолжением проверьте медиатеку Zvuk."
+
+msgid "Install the migration extra and set YANDEX_MUSIC_TOKEN."
+msgstr "Установите дополнение migration и задайте YANDEX_MUSIC_TOKEN."
+
+msgid "Could not read the Yandex Music library."
+msgstr "Не удалось прочитать медиатеку Яндекс Музыки."
+
+msgid "Export via YANDEX_MUSIC_TOKEN"
+msgstr "Выгрузить медиатеку через YANDEX_MUSIC_TOKEN"
+
+msgid "Preview from a local library JSON file"
+msgstr "Сверить локальный JSON с каталогом"
+
+msgid "Apply a saved review using ZVUK_TOKEN or an explicit profile"
+msgstr "Применить отчёт с помощью ZVUK_TOKEN или указанного профиля"
+
+msgid "New export file (default stdout)"
+msgstr "Файл выгрузки (по умолчанию stdout)"
+
+msgid "Source ID to Zvuk ID or null"
+msgstr "Соответствие исходного ID и ID в Zvuk или null"
+
+msgid "New review file (default stdout)"
+msgstr "Файл отчёта (по умолчанию stdout)"
+
+msgid "Allow the reviewed writes"
+msgstr "Перенести проверенные записи"
+
+msgid "Resume from this SQLite database"
+msgstr "Продолжить с этой базой SQLite"
+
+msgid "Use an interactive UTF-8 terminal to display the QR code."
+msgstr "Для вывода QR-кода нужен интерактивный терминал с поддержкой UTF-8."
+
+msgid "Check the session folder, file permissions and symbolic links."
+msgstr "Проверьте каталог сессии, права доступа и символические ссылки."
+
+msgid "Use 1–48 letters (A–Z), digits, underscores or hyphens. Start with a letter or digit."
+msgstr "Для имени профиля используйте от 1 до 48 латинских букв, цифр, подчёркиваний или дефисов. Начните с буквы или цифры."
+
+msgid "Invalid session file. Use logout to remove it and login to sign in again."
+msgstr "Файл сессии повреждён. Удалите его командой logout и войдите заново через login."
+
+msgid "No saved session here. Use login with the same options."
+msgstr "Сессия не найдена. Выполните login с теми же параметрами."
+
+msgid "Sign in by QR code and save a verified session"
+msgstr "Войти по QR-коду и сохранить проверенную сессию"
+
+msgid "Show the session source without contacting Zvuk"
+msgstr "Показать источник авторизации без запроса к Zvuk"
+
+msgid "Remove the saved token locally and keep the device ID"
+msgstr "Удалить сохранённый токен локально и оставить ID устройства"
+
+msgid "Use .zvuk-client in the current directory"
+msgstr "Использовать .zvuk-client в текущем каталоге"
+
+msgid "Select a user profile (default: default)"
+msgstr "Выбрать профиль пользователя (по умолчанию default)"
+
+msgid "Scan this QR code to sign in to Zvuk. Press Ctrl+C to cancel."
+msgstr "Отсканируйте QR-код для входа в Zvuk. Для отмены нажмите Ctrl+C."
+
+msgid "Cancelled."
+msgstr "Отменено."
+
+msgid "Cannot access the session files. Check folder permissions and free space."
+msgstr "Ошибка доступа к файлам сессии. Проверьте права на каталог и свободное место."
+
+msgid "Use the selected profile for --apply"
+msgstr "Использовать выбранный профиль для --apply"

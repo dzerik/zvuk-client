@@ -1,0 +1,22 @@
+query getRelatedPodcasts($id: ID!, $limitPodcasts: Int) {
+  getPodcasts(ids: [$id]) {
+    id
+    title
+    description
+    image {
+      src
+      palette
+    }
+    mark
+  }
+  relatedPodcasts(podcast_id: $id, limit: $limitPodcasts) {
+    id
+    image {
+      palette
+      src
+    }
+    title
+    description
+    mark
+  }
+}

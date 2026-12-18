@@ -1,0 +1,5 @@
+query getUnreadNotificationsCount($availableTypes: [NotificationTypes!]) {
+  notification {
+    unreadCount(availableTypes: $availableTypes)
+  }
+}

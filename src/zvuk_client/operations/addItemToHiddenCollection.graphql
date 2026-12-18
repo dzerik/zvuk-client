@@ -1,0 +1,5 @@
+mutation addItemToHiddenCollection($id: ID!, $type: CollectionItemType!) {
+  hiddenCollection {
+    addItem(id: $id, type: $type)
+  }
+}

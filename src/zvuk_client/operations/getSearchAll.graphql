@@ -1,0 +1,334 @@
+query getSearchAll($query: String, $limit: Int = 2, $trackCursor: Cursor = null, $artistsCursor: Cursor = null, $releasesCursor: Cursor = null, $playlistsCursor: Cursor = null, $episodesCursor: Cursor = null, $booksCursor: Cursor = null, $podcastsCursor: Cursor = null, $bookAuthorsCursor: Cursor = null, $tracks: Boolean = true, $artists: Boolean = true, $releases: Boolean = true, $playlists: Boolean = true, $books: Boolean = true, $bookAuthors: Boolean = true, $episodes: Boolean = true, $podcasts: Boolean = true) {
+  search(query: $query) {
+    searchId
+    bestMatch {
+      __typename
+      ... on Artist {
+        id
+        title
+      }
+      ... on Release {
+        id
+        title
+      }
+      ... on Playlist {
+        id
+        title
+      }
+      ... on Track {
+        id
+        title
+      }
+      ... on Book {
+        id
+        title
+      }
+      ... on Podcast {
+        id
+        title
+      }
+      ... on Episode {
+        id
+        title
+      }
+    }
+    tracks(limit: $limit, cursor: $trackCursor) @include(if: $tracks) {
+      page {
+        total
+        prev
+        next
+        cursor
+      }
+      score
+      items {
+        ...PlayerTrackData
+      }
+    }
+    artists(limit: $limit, cursor: $artistsCursor) @include(if: $artists) {
+      page {
+        total
+        prev
+        next
+        cursor
+      }
+      score
+      items {
+        ...CommonArtistData
+      }
+    }
+    releases(limit: $limit, cursor: $releasesCursor) @include(if: $releases) {
+      page {
+        total
+        prev
+        next
+        cursor
+      }
+      score
+      items {
+        ...CommonReleaseData
+      }
+    }
+    playlists(limit: $limit, cursor: $playlistsCursor) @include(if: $playlists) {
+      page {
+        total
+        prev
+        next
+        cursor
+      }
+      score
+      items {
+        ...CommonPlaylistData
+      }
+    }
+    books(limit: $limit, cursor: $booksCursor) @include(if: $books) {
+      page {
+        total
+        prev
+        next
+        cursor
+      }
+      score
+      items {
+        ...CommonBookData
+      }
+    }
+    bookAuthors(limit: $limit, cursor: $bookAuthorsCursor) @include(if: $bookAuthors) {
+      page {
+        total
+        prev
+        next
+        cursor
+      }
+      score
+      items {
+        ...CommonBookAuthorData
+      }
+    }
+    episodes(limit: $limit, cursor: $episodesCursor) @include(if: $episodes) {
+      page {
+        total
+        prev
+        next
+        cursor
+      }
+      score
+      items {
+        ...PlayerEpisodeData
+      }
+    }
+    podcasts(limit: $limit, cursor: $podcastsCursor) @include(if: $podcasts) {
+      page {
+        total
+        prev
+        next
+        cursor
+      }
+      score
+      items {
+        ...SearchPodcastData
+      }
+    }
+  }
+}
+
+fragment PlayerTrackData on Track {
+  id
+  title
+  lyrics
+  hasFlac
+  duration
+  explicit
+  availability
+  artistTemplate
+  childParam
+  mark
+  artists {
+    id
+    title
+    image {
+      src
+      palette
+    }
+    mark
+  }
+  release {
+    id
+    title
+    image {
+      src
+      palette
+    }
+  }
+  zchan
+  __typename
+}
+
+fragment CommonArtistData on Artist {
+  id
+  title
+  searchTitle
+  description
+  image {
+    src
+    palette
+    paletteBottom
+  }
+  profile {
+    id
+  }
+  mark
+}
+
+fragment CommonReleaseData on Release {
+  id
+  title
+  type
+  searchTitle
+  explicit
+  availability
+  date
+  artists {
+    id
+    title
+  }
+  image {
+    src
+    palette
+    paletteBottom
+  }
+  mark
+}
+
+fragment CommonPlaylistData on Playlist {
+  id
+  title
+  isPublic
+  description
+  duration
+  childParam
+  profile {
+    id
+    name
+  }
+  trackCount
+  tracks {
+    id
+    credits
+    title
+    searchTitle
+    position
+    duration
+    availability
+    artistTemplate
+    condition
+    explicit
+    lyrics
+    hasFlac
+    zchan
+    artists {
+      id
+      title
+    }
+    release {
+      id
+      title
+      image {
+        src
+        palette
+        paletteBottom
+      }
+    }
+    mark
+  }
+  coverV1 {
+    src
+  }
+  image {
+    src
+    picUrlBig
+    palette
+    paletteBottom
+  }
+  __typename
+}
+
+fragment CommonBookData on Book {
+  id
+  title
+  bookAuthors {
+    id
+    rname
+  }
+  image {
+    src
+  }
+  mark
+  explicit
+}
+
+fragment CommonBookAuthorData on BookAuthor {
+  id
+  rname
+  image {
+    src
+    palette
+  }
+  mark
+  __typename
+}
+
+fragment PlayerEpisodeData on Episode {
+  id
+  title
+  availability
+  duration
+  childParam
+  publicationDate
+  explicit
+  image {
+    src
+    palette
+  }
+  podcast {
+    id
+    title
+    authors {
+      id
+      name
+    }
+    category {
+      id
+      name
+    }
+    image {
+      src
+      palette
+    }
+    explicit
+    mark
+  }
+  mark
+  __typename
+}
+
+fragment SearchPodcastData on Podcast {
+  id
+  title
+  explicit
+  availability
+  dataQuality
+  updatedDate
+  authors {
+    id
+    name
+  }
+  image {
+    src
+    palette
+    paletteBottom
+  }
+  mark
+  episodes(limit: 1) {
+    publicationDate
+  }
+}

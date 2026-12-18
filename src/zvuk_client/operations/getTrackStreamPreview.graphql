@@ -1,0 +1,10 @@
+query getTrackStreamPreview($ids: [ID!]!, $quality: String, $encodeType: String) {
+  mediaContents(ids: $ids, quality: $quality, encodeType: $encodeType) {
+    ... on Track {
+      id
+      stream {
+        preview
+      }
+    }
+  }
+}

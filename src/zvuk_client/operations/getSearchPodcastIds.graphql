@@ -1,0 +1,9 @@
+query getSearchPodcastIds($query: String, $limit: Int = 1) {
+  search(query: $query) {
+    podcasts(limit: $limit) {
+      items {
+        id
+      }
+    }
+  }
+}

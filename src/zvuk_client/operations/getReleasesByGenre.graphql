@@ -1,0 +1,25 @@
+query getReleasesByGenre($genreIds: [ID!]!, $excludeReleaseId: ID!, $artistIds: [ID!], $limit: Int = 12) {
+  getReleasesByGenre(
+    genreIds: $genreIds
+    excludeReleaseId: $excludeReleaseId
+    artistIds: $artistIds
+    limit: $limit
+  ) {
+    id
+    title
+    date
+    type
+    artistNames
+    explicit
+    mark
+    artists {
+      id
+      title
+    }
+    image {
+      src
+      palette
+      paletteBottom
+    }
+  }
+}

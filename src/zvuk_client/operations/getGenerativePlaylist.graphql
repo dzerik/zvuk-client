@@ -1,0 +1,17 @@
+query getGenerativePlaylist($queryText: String!, $promptUuid: String) {
+  getGenerativePlaylist(queryText: $queryText, promptUuid: $promptUuid) {
+    cursor
+    playlistName
+    genId
+    tracks {
+      id
+      canonicalTrackId
+      title
+      duration
+      explicit
+      hasFlac
+      artists { id title }
+      release { id title image { src palette } }
+    }
+  }
+}

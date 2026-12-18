@@ -1,0 +1,13 @@
+query getPaginatedCollectionProfiles($limit: Int = 1000) {
+  paginatedCollection {
+    profiles(pagination: {first: $limit}) {
+      items {
+        id
+        name
+        image {
+          src
+        }
+      }
+    }
+  }
+}

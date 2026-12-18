@@ -1,0 +1,30 @@
+name: Test
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install ".[test]" build twine
+      - run: python tools/translations.py --check && python tools/generate.py --check && python tools/openapi.py --check
+      - run: ruff check . && ruff format --check .
+      - run: mypy src/zvuk_client
+      - run: python -m pytest -q
+      - run: python -m build && python -m twine check --strict dist/*
+      - name: Install wheel and source archive separately
+        run: |
+          for artifact in dist/*.whl dist/*.tar.gz; do
+            python -m venv --clear build/smoke
+            build/smoke/bin/python -m pip install "$artifact"
+            build/smoke/bin/python -m pip check
+            build/smoke/bin/python tools/check_install.py
+            build/smoke/bin/zvuk-client operations > /dev/null
+          done

@@ -1,0 +1,5 @@
+mutation addItemsFromEntity($id: ID!, $type: ParentEntityType!) {
+  collection {
+    addItemsFromEntity(id: $id, type: $type)
+  }
+}

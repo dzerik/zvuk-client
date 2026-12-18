@@ -1,0 +1,11 @@
+query playlistPage($ids: [ID!]!, $limit: Int!, $offset: Int!) {
+  getPlaylists(ids: $ids) {
+    id title isPublic trackCount image { src palette }
+    tracks(limit: $limit, offset: $offset) { ...Song }
+  }
+}
+
+fragment Song on Track {
+  id canonicalTrackId title duration explicit hasFlac artists { id title }
+  release { id title image { src palette } }
+}

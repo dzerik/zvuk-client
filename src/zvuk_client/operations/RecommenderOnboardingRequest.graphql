@@ -1,0 +1,5 @@
+mutation RecommenderOnboardingRequest($ids: [ID!]!) {
+  recommenderOnboarding {
+    chooseOnboarding(ids: $ids)
+  }
+}

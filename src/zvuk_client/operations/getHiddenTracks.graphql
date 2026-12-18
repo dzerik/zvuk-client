@@ -1,0 +1,8 @@
+query getHiddenTracks {
+  hiddenCollection: hidden_collection {
+    tracks {
+      id
+      collectionLastModified
+    }
+  }
+}

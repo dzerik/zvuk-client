@@ -1,0 +1,12 @@
+query getWavesShortInfo($ids: [ID!]!) {
+  wave {
+    waves(ids: $ids) {
+      id
+      description
+      title
+      image {
+        src
+      }
+    }
+  }
+}

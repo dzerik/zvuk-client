@@ -1,0 +1,28 @@
+query getSearchArtists($query: String, $limit: Int, $artistsCursor: Cursor = null) {
+  search(query: $query) {
+    artists(limit: $limit, cursor: $artistsCursor) {
+      page {
+        cursor
+      }
+      items {
+        ...CommonArtistData
+      }
+    }
+  }
+}
+
+fragment CommonArtistData on Artist {
+  id
+  title
+  searchTitle
+  description
+  image {
+    src
+    palette
+    paletteBottom
+  }
+  profile {
+    id
+  }
+  mark
+}

@@ -1,0 +1,7 @@
+mutation createPlaylist($items: [PlaylistItem!] = [], $name: String!) {
+  playlist {
+    createV1(items: $items, name: $name) {
+      id
+    }
+  }
+}

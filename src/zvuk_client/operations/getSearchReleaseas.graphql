@@ -1,0 +1,32 @@
+query getSearchReleaseas($query: String, $limit: Int, $releasesCursor: Cursor = null) {
+  search(query: $query) {
+    releases(limit: $limit, cursor: $releasesCursor) {
+      page {
+        cursor
+      }
+      items {
+        ...CommonReleaseData
+      }
+    }
+  }
+}
+
+fragment CommonReleaseData on Release {
+  id
+  title
+  type
+  searchTitle
+  explicit
+  availability
+  date
+  artists {
+    id
+    title
+  }
+  image {
+    src
+    palette
+    paletteBottom
+  }
+  mark
+}

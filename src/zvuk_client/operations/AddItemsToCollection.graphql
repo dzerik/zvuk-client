@@ -1,0 +1,5 @@
+mutation AddItemsToCollection($items: [CollectionItemInput]!) {
+  collection {
+    addItems(items: $items)
+  }
+}

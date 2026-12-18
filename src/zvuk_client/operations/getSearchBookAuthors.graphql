@@ -1,0 +1,23 @@
+query getSearchBookAuthors($query: String, $limit: Int, $bookAuthorsCursor: Cursor = null) {
+  search(query: $query) {
+    bookAuthors(limit: $limit, cursor: $bookAuthorsCursor) {
+      page {
+        cursor
+      }
+      items {
+        ...CommonBookAuthorData
+      }
+    }
+  }
+}
+
+fragment CommonBookAuthorData on BookAuthor {
+  id
+  rname
+  image {
+    src
+    palette
+  }
+  mark
+  __typename
+}

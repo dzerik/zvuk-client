@@ -1,0 +1,44 @@
+query getSearchTracks($query: String, $limit: Int, $trackCursor: Cursor = null) {
+  search(query: $query) {
+    tracks(limit: $limit, cursor: $trackCursor) {
+      page {
+        cursor
+      }
+      items {
+        ...PlayerTrackData
+      }
+    }
+  }
+}
+
+fragment PlayerTrackData on Track {
+  id
+  title
+  lyrics
+  hasFlac
+  duration
+  explicit
+  availability
+  artistTemplate
+  childParam
+  mark
+  artists {
+    id
+    title
+    image {
+      src
+      palette
+    }
+    mark
+  }
+  release {
+    id
+    title
+    image {
+      src
+      palette
+    }
+  }
+  zchan
+  __typename
+}

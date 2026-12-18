@@ -1,0 +1,5 @@
+query getSearchAutocomplete($query: String!, $limit: Int = 5) {
+  searchAutocomplete(limit: $limit, query: $query) {
+    content
+  }
+}

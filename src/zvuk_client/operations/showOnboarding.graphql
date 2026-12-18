@@ -1,0 +1,18 @@
+query showOnboarding($type: OnboardingTypeEnum = ARTIST, $itemId: ID! = 0, $query: String = "", $first: PositiveInt!, $skip: NonNegativeInt! = 0) {
+  recommenderOnboarding {
+    showOnboarding(
+      type: $type
+      item_id: $itemId
+      query: $query
+      first: $first
+      skip: $skip
+    ) {
+      id
+      title
+      image {
+        src
+        palette
+      }
+    }
+  }
+}

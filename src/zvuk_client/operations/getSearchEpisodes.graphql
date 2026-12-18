@@ -1,0 +1,46 @@
+query getSearchEpisodes($query: String, $limit: Int, $episodesCursor: Cursor = null) {
+  search(query: $query) {
+    episodes(limit: $limit, cursor: $episodesCursor) {
+      page {
+        cursor
+      }
+      items {
+        ...PlayerEpisodeData
+      }
+    }
+  }
+}
+
+fragment PlayerEpisodeData on Episode {
+  id
+  title
+  availability
+  duration
+  childParam
+  publicationDate
+  explicit
+  image {
+    src
+    palette
+  }
+  podcast {
+    id
+    title
+    authors {
+      id
+      name
+    }
+    category {
+      id
+      name
+    }
+    image {
+      src
+      palette
+    }
+    explicit
+    mark
+  }
+  mark
+  __typename
+}

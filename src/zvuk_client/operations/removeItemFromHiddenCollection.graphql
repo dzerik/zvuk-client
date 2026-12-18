@@ -1,0 +1,5 @@
+mutation removeItemFromHiddenCollection($id: ID!, $type: CollectionItemType!) {
+  hiddenCollection {
+    removeItem(id: $id, type: $type)
+  }
+}

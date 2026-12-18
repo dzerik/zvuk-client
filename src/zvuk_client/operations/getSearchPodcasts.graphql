@@ -1,0 +1,34 @@
+query getSearchPodcasts($query: String, $limit: Int, $podcastsCursor: Cursor = null) {
+  search(query: $query) {
+    podcasts(limit: $limit, cursor: $podcastsCursor) {
+      page {
+        cursor
+      }
+      items {
+        ...SearchPodcastData
+      }
+    }
+  }
+}
+
+fragment SearchPodcastData on Podcast {
+  id
+  title
+  explicit
+  availability
+  dataQuality
+  updatedDate
+  authors {
+    id
+    name
+  }
+  image {
+    src
+    palette
+    paletteBottom
+  }
+  mark
+  episodes(limit: 1) {
+    publicationDate
+  }
+}

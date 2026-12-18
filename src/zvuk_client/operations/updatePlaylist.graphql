@@ -1,0 +1,7 @@
+mutation updatePlaylist($id: ID!, $isPublic: Boolean!, $items: [PlaylistItem!] = [], $name: String!) {
+  playlist {
+    updateV1(id: $id, isPublic: $isPublic, items: $items, name: $name) {
+      id
+    }
+  }
+}

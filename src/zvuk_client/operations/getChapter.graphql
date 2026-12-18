@@ -1,0 +1,31 @@
+query getChapter($id: ID!) {
+  getChapters(ids: [$id]) {
+    ...PlayerChapterData
+  }
+}
+
+fragment PlayerChapterData on Chapter {
+  id
+  title
+  availability
+  duration
+  childParamV2
+  image {
+    src
+  }
+  book {
+    id
+    title
+    mark
+    explicit
+  }
+  bookAuthors {
+    id
+    rname
+    image {
+      src
+    }
+  }
+  position
+  __typename
+}

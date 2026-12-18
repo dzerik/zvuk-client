@@ -1,0 +1,7 @@
+query profileFollowersCount($ids: [ID!]!) {
+  profiles(ids: $ids) {
+    collectionItemData {
+      likesCount
+    }
+  }
+}

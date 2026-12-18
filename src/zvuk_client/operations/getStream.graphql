@@ -1,0 +1,39 @@
+query getStream($ids: [ID!]!, $quality: String, $encodeType: String, $useHLSv2: Boolean! = false) {
+  mediaContents(ids: $ids, quality: $quality, encodeType: $encodeType) {
+    __typename
+    ... on Track {
+      id
+      title
+      duration
+      streamV3 @include(if: $useHLSv2) {
+        expire
+        hls
+      }
+      stream {
+        expire
+        expireDelta
+        preview
+        flac
+        flacdrm
+        high
+        mid
+      }
+    }
+    ... on Episode {
+      stream {
+        expire
+        expireDelta
+        high
+        mid
+      }
+    }
+    ... on Chapter {
+      stream {
+        expire
+        expireDelta
+        high
+        mid
+      }
+    }
+  }
+}

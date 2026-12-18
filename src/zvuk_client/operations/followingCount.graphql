@@ -1,0 +1,7 @@
+query followingCount($id: ID!) {
+  follows(item: { itemType: profile, itemId: $id }) {
+    followings {
+      count
+    }
+  }
+}

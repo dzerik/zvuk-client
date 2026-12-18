@@ -1,0 +1,17 @@
+query remakeGenerativePlaylist($queryText: String!) {
+  remakeGenerativePlaylist(queryText: $queryText) {
+    cursor
+    playlistName
+    genId
+    tracks {
+      id
+      canonicalTrackId
+      title
+      duration
+      explicit
+      hasFlac
+      artists { id title }
+      release { id title image { src palette } }
+    }
+  }
+}

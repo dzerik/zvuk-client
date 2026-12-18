@@ -1,0 +1,7 @@
+mutation addItems($id: ID!, $items: [PlaylistItem!] = []) {
+  playlist {
+    addItemsV1(id: $id, items: $items) {
+      id
+    }
+  }
+}

@@ -1,0 +1,8 @@
+query getPlaylistIds {
+  collection {
+    playlists {
+      id
+      userId
+    }
+  }
+}

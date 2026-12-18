@@ -1,0 +1,53 @@
+query artistSinglesWithProfile($ids: [ID!]!, $limit: Int = 100, $cursor: String = null) {
+  getArtists(ids: $ids) {
+    id
+    title
+    image {
+      src
+    }
+    discography {
+      singles(limit: $limit, cursor: $cursor) {
+        releases {
+          id
+          artistTemplate
+          title
+          type
+          image {
+            src
+          }
+          artists {
+            id
+            title
+          }
+          tracks {
+            id
+            title
+            artists {
+              id
+              title
+            }
+            artistTemplate
+            duration
+            explicit
+          }
+          date
+          explicit
+        }
+        pageInfo: page_info {
+          endCursor
+          hasNextPage
+        }
+      }
+    }
+    profile {
+      id
+      type
+      image {
+        src
+      }
+      matches {
+        score
+      }
+    }
+  }
+}

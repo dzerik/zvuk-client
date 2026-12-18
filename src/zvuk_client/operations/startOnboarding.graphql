@@ -1,0 +1,12 @@
+query startOnboarding($first: PositiveInt!, $skip: NonNegativeInt! = 0, $genreIds: [String]) {
+  recommenderOnboarding {
+    startOnboarding(first: $first, skip: $skip, genre_ids: $genreIds) {
+      id
+      title
+      image {
+        src
+        palette
+      }
+    }
+  }
+}

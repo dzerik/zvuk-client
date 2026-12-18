@@ -1,0 +1,6 @@
+query listenedEpisodes {
+  getPlayState {
+    episodes
+    chapters
+  }
+}

@@ -1,0 +1,7 @@
+query getProfileImage($id: ID!) {
+  profiles(ids: [$id]) {
+    image {
+      src
+    }
+  }
+}

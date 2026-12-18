@@ -1,0 +1,15 @@
+query getArtistsShortInfo($ids: [ID!]!, $withlikesCount: Boolean = false) {
+  getArtists(ids: $ids) {
+    id
+    title
+    image {
+      src
+      palette
+    }
+    mark
+    collectionItemData @include(if: $withlikesCount) {
+      likesCount
+    }
+    __typename
+  }
+}

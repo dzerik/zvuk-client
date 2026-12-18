@@ -1,0 +1,9 @@
+query getSearchArtistIds($query: String, $limit: Int = 1) {
+  search(query: $query) {
+    artists(limit: $limit) {
+      items {
+        id
+      }
+    }
+  }
+}

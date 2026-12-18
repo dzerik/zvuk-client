@@ -1,0 +1,15 @@
+query getGenerativePlaylistPage($limit: Int!, $cursor: Cursor!) {
+  getGenerativePlaylistPagination(limit: $limit, cursor: $cursor) {
+    cursor
+    tracks {
+      id
+      canonicalTrackId
+      title
+      duration
+      explicit
+      hasFlac
+      artists { id title }
+      release { id title image { src palette } }
+    }
+  }
+}

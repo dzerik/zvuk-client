@@ -1,0 +1,7 @@
+mutation reorderPlaylist($id: ID!, $items: [PlaylistItem!] = []) {
+  playlist {
+    reorderV1(id: $id, items: $items) {
+      id
+    }
+  }
+}

@@ -1,0 +1,16 @@
+.venv/
+.serena/
+.idea/
+*.iml
+dist/
+build/
+__pycache__/
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.mypy_cache/
+.codex/
+.zvuk-client/
+.env
+.env.*

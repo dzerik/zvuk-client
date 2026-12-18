@@ -1,0 +1,5 @@
+query getDynamicBlockPagesCount {
+  dynamicBlock(contentType: Music, itemType: [Artist, Release, Playlist], pages: [1]) {
+    totalPages
+  }
+}

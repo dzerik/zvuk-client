@@ -1,0 +1,13 @@
+query getAvailableWaves {
+  wave {
+    availableWaves {
+      id
+      tagAudience
+      title
+      description
+      contentTileImage {
+        src
+      }
+    }
+  }
+}

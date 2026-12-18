@@ -1,0 +1,65 @@
+query getSearchPlaylists($query: String, $limit: Int, $playlistsCursor: Cursor = null) {
+  search(query: $query) {
+    playlists(limit: $limit, cursor: $playlistsCursor) {
+      page {
+        cursor
+      }
+      items {
+        ...CommonPlaylistData
+      }
+    }
+  }
+}
+
+fragment CommonPlaylistData on Playlist {
+  id
+  title
+  isPublic
+  description
+  duration
+  childParam
+  profile {
+    id
+    name
+  }
+  trackCount
+  tracks {
+    id
+    credits
+    title
+    searchTitle
+    position
+    duration
+    availability
+    artistTemplate
+    condition
+    explicit
+    lyrics
+    hasFlac
+    zchan
+    artists {
+      id
+      title
+    }
+    release {
+      id
+      title
+      image {
+        src
+        palette
+        paletteBottom
+      }
+    }
+    mark
+  }
+  coverV1 {
+    src
+  }
+  image {
+    src
+    picUrlBig
+    palette
+    paletteBottom
+  }
+  __typename
+}

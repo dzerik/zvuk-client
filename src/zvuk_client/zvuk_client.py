@@ -1,0 +1,867 @@
+"""Public Zvuk catalogue over HTTP. Personal collections and streams use a separate session."""
+
+from __future__ import annotations
+
+import asyncio
+import colorsys
+import io
+import logging
+from collections import OrderedDict
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
+from copy import deepcopy
+from ssl import SSLContext
+from struct import iter_unpack
+from time import monotonic
+from typing import Any, cast
+from urllib.parse import urlsplit
+
+import httpx
+
+from . import _tiny as tiny
+from . import device, zvuk_links
+from . import zvuk_catalogue as catalog
+from ._i18n import Localized, playlist_label, tr
+from ._rate import RateLimit
+from .discovery import Discovery
+from .errors import OperationError, TransportError, api_call
+
+_LOGGER = logging.getLogger(__name__)
+
+PROFILE_URL = tiny.PROFILE.url
+GRAPHQL_URL = tiny.BASE_URL + "v1/graphql"
+SEARCH_URL = tiny.SEARCH.url
+
+_BROWSER_UA = catalog.USER_AGENT
+_TIMEOUT = 10.0
+_REQUEST_TIMEOUT = 12.0
+_SEARCH_TIMEOUT = 15.0
+_SEARCH_FRESH = 60.0
+_SEARCH_STALE = 15 * 60.0
+_SEARCH_CACHE_MAX = 64
+_TRANSIENT_STATUS = {429, 502, 503, 504}
+
+_SEARCH_QUERY = """
+query search($query: String, $limit: Int = 8) {
+  search(query: $query) {
+    tracks(limit: $limit) {
+      items { id title duration explicit artists { id title }
+        release { id title image { src palette } } }
+    }
+    playlists(limit: $limit) { items { id title image { src palette } } }
+    artists(limit: $limit) { items { id title image { src palette } } }
+    releases(limit: $limit) {
+      items { id title image { src palette } artists { id title } }
+    }
+  }
+}
+"""
+
+# getTracks.
+_GET_TRACKS_QUERY = (
+    "query getTracks($ids:[ID!]!){getTracks(ids:$ids){"
+    "id title duration explicit hasFlac lyrics "
+    "artists{id title} release{id title image{src palette}}}}"
+)
+# Обогащение обложками результатов поиска.
+_GET_ARTISTS_QUERY = "query getArtists($ids:[ID!]!){getArtists(ids:$ids){id image{src palette}}}"
+_GET_RELEASES_QUERY = "query getReleases($ids:[ID!]!){getReleases(ids:$ids){id image{src palette}}}"
+# Drill-down: детали артиста (релизы + топ-треки) и релиза (треклист).
+_GET_RELEASE_QUERY = (
+    "query getRelease($ids:[ID!]!){getReleases(ids:$ids){"
+    "id title date type image{src palette} artists{id title} "
+    "tracks{id title duration explicit hasFlac artists{title}}}}"
+)
+
+# Категории поиска: doc_type Звука → (ключ ответа, pt для deeplink).
+# release == альбом. Порядок задаёт секции в панели.
+_SEARCH_CATEGORIES: tuple[tuple[str, str, str], ...] = (
+    ("artist", "artists", "artist"),
+    ("release", "releases", "release"),
+    ("track", "tracks", "track"),
+    ("playlist", "playlists", "playlist"),
+)
+
+# pt (playlist type), которые колонка принимает в staros://music deeplink.
+# tid — конкретный трек/подкаст-выпуск, pid — коллекция.
+_VALID_PT = frozenset({"track", "podcast", "artist", "release", "playlist"})
+_PT_TID = frozenset({"track", "podcast"})
+
+# URL для dominant_cover_color приходит из фронтенда панели — серверный GET
+# по нему делать можно только на известные CDN обложек (иначе SSRF в LAN).
+# Суффиксы покрывают cdn-image.zvuk.com, *.mzstatic.com (iTunes, см.
+# cover_client) и *.dzcdn.net (Deezer).
+_ALLOWED_COVER_HOST_SUFFIXES = (".zvuk.com", ".mzstatic.com", ".dzcdn.net")
+_MAX_COVER_BYTES = 5 * 1024 * 1024
+_COLOR_CACHE_MAX = 256
+
+
+def _is_allowed_cover_url(url: str) -> bool:
+    """Allow only secure cover URLs from known CDN hosts."""
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        return False
+    return any(host.endswith(suffix) for suffix in _ALLOWED_COVER_HOST_SUFFIXES)
+
+
+def _dominant_color_from_bytes(data: bytes) -> str | None:
+    """Average RGB values weighted by saturation and adjust lightness for ambient backgrounds. Called in a worker thread. Pillow is loaded lazily for this optional feature."""
+    from PIL import Image  # ленивый импорт: Pillow нужен только здесь
+
+    im = Image.open(io.BytesIO(data)).convert("RGB")
+    im.thumbnail((48, 48))
+    r = g = b = wsum = 0.0
+    for rr, gg, bb in iter_unpack("BBB", im.tobytes()):
+        mx, mn = max(rr, gg, bb), min(rr, gg, bb)
+        sat = 0.0 if mx == 0 else (mx - mn) / mx
+        weight = 0.15 + sat * sat  # приоритет насыщенным пикселям
+        r += rr * weight
+        g += gg * weight
+        b += bb * weight
+        wsum += weight
+    if wsum == 0:
+        return None
+    r, g, b = r / wsum, g / wsum, b / wsum
+    hh, ll, ss = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+    ss = min(1.0, ss * 1.35 + 0.1)
+    ll = min(0.68, max(0.45, ll))
+    rr, gg, bb = colorsys.hls_to_rgb(hh, ll, ss)
+    return f"#{round(rr * 255):02x}{round(gg * 255):02x}{round(bb * 255):02x}"
+
+
+class ZvukClient(Localized):
+    """Public catalogue client using guest authentication and GraphQL."""
+
+    def __init__(
+        self,
+        *,
+        language: str = "en",
+        device_id: str | None = None,
+        ssl_context: SSLContext | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        """Create the client. HTTP resources are allocated on first use."""
+        super().__init__(language)
+        self._device_headers = device.headers(device_id, self.language)
+        self._ssl_context = ssl_context
+        self.discover = Discovery(self)
+        self._rate = RateLimit()
+        self._transport = transport
+        self._token: str | None = None
+        self._client: httpx.AsyncClient | None = None
+        self._color_cache: dict[str, str | None] = {}
+        self._token_lock = asyncio.Lock()
+        # Fixed stripes bound bookkeeping without serializing unrelated queries.
+        self._search_locks = tuple(asyncio.Lock() for _ in range(16))
+        self._search_cache: OrderedDict[tuple[str, int], tuple[float, dict[str, Any]]] = (
+            OrderedDict()
+        )
+
+    def _http(self) -> httpx.AsyncClient:
+        """Lazily create the connection pool and guest cookie jar."""
+        if self._client is None:
+            self._client = httpx.AsyncClient(
+                follow_redirects=False,
+                verify=self._ssl_context or True,
+                transport=self._transport,
+                trust_env=False,
+                timeout=_TIMEOUT,
+                headers={"User-Agent": _BROWSER_UA},
+            )
+        return self._client
+
+    async def aclose(self) -> None:
+        """Close the HTTP connection pool."""
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
+
+    @api_call
+    async def get_token(self, *, force: bool = False) -> str:
+        """Serialize guest token refreshes and return the current token."""
+        if self._token and not force:
+            return self._token
+        async with self._token_lock:
+            if self._token and not force:
+                return self._token
+            resp = await self._request("GET", PROFILE_URL)
+            data = resp.json()
+            result = data.get("result") if isinstance(data, dict) else None
+            token = result.get("token") if isinstance(result, dict) else None
+            if not isinstance(token, str) or not token:
+                raise OperationError("guest_token_missing")
+            self._token = token
+            return token
+
+    @staticmethod
+    def _transient(exc: BaseException) -> bool:
+        """Only explicitly recoverable failures may use stale search results."""
+        if isinstance(exc, TransportError):
+            return exc.code in ("connection_failed", "timeout") or (
+                exc.code == "http_error" and exc.status in _TRANSIENT_STATUS
+            )
+        return isinstance(exc, (httpx.RequestError, TimeoutError)) or (
+            isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in _TRANSIENT_STATUS
+        )
+
+    async def _request(
+        self, method: str, url: str, *, auth: bool = False, **kwargs: Any
+    ) -> httpx.Response:
+        """Read-only catalogue request: at most three attempts, bounded wall time."""
+        try:
+            async with asyncio.timeout(_REQUEST_TIMEOUT):
+                token = await self.get_token() if auth else None
+                refreshed = False
+                for attempt in range(3):
+                    try:
+                        headers = {tiny.AUTH_HEADER: token} if token else {}
+                        headers.update(self._device_headers)
+                        await self._rate.wait()
+                        resp = await self._http().request(method, url, headers=headers, **kwargs)
+                        if url == PROFILE_URL and resp.has_redirect_location:
+                            redirect = resp.next_request
+                            if (
+                                redirect is None
+                                or (redirect.url.scheme, redirect.url.host, redirect.url.port)
+                                != ("https", "zvuk.com", None)
+                                or redirect.url.userinfo
+                            ):
+                                raise OperationError("invalid_redirect")
+                            resp = await self._http().send(redirect)
+                        self._rate.observe(resp)
+                        device.check_failure(resp)
+                        if resp.status_code == 401 and auth and not refreshed:
+                            refreshed = True
+                            # Another concurrent request may already have refreshed it.
+                            if token == self._token:
+                                token = await self.get_token(force=True)
+                            else:
+                                token = self._token
+                            if attempt < 2:
+                                continue
+                        resp.raise_for_status()
+                        return resp
+                    except httpx.HTTPError as exc:
+                        if not self._transient(exc) or attempt == 2:
+                            raise
+                    await asyncio.sleep(0.1 * 2**attempt)
+        except TimeoutError as exc:
+            # Preserve the existing public httpx error contract for drill-down.
+            raise httpx.ReadTimeout(tr("Zvuk request timed out.")) from exc
+        raise OperationError("retries_exhausted")
+
+    async def _graphql(
+        self, query: str, variables: dict[str, Any], *, strict: bool = False
+    ) -> dict[str, Any]:
+        """Run a read-only request with bounded retries and one token refresh after a 401."""
+        resp = await self._request(
+            "POST",
+            GRAPHQL_URL,
+            auth=True,
+            json={"query": query, "variables": variables},
+        )
+        body = resp.json()
+        device.check_limit(body)
+        if not isinstance(body, dict):
+            raise OperationError("invalid_graphql_response")
+        if body.get("errors"):
+            _LOGGER.debug("Zvuk returned a GraphQL error")
+            if strict or not body.get("data"):
+                raise OperationError("graphql_error")
+        data = body.get("data") if strict else (body.get("data") or {})
+        if not isinstance(data, dict):
+            raise OperationError("invalid_graphql_data")
+        return data
+
+    @api_call
+    async def get_tracks(self, ids: list[str]) -> list[dict[str, Any]]:
+        """Read track metadata in input order, including duplicates."""
+        requested = [str(i) for i in ids if catalog.valid_id(i)]
+        if not requested:
+            return []
+        unique = list(dict.fromkeys(requested))
+        found = {}
+        try:
+            async with asyncio.timeout(_REQUEST_TIMEOUT):
+                for start in range(0, len(unique), 50):
+                    data = await self._graphql(
+                        _GET_TRACKS_QUERY, {"ids": unique[start : start + 50]}
+                    )
+                    for row in catalog.items(data.get("getTracks")):
+                        found[str(row["id"])] = self._normalize_track(row)
+        except (httpx.HTTPError, TimeoutError, ValueError, TypeError) as exc:
+            if not found:
+                if isinstance(exc, TimeoutError):
+                    raise httpx.ReadTimeout(tr("Zvuk request timed out.")) from exc
+                raise
+            _LOGGER.debug("Partial queue metadata from Zvuk (%s)", type(exc).__name__)
+        return [found[i] for i in requested if i in found]
+
+    @staticmethod
+    def _normalize_track(t: dict[str, Any]) -> dict[str, Any]:
+        return catalog.normalize_track(t)
+
+    @staticmethod
+    def _year(date_str: Any) -> int | None:
+        """Extract the year from an ISO date, or return None."""
+        if isinstance(date_str, str) and len(date_str) >= 4 and date_str[:4].isdecimal():
+            return int(date_str[:4])
+        return None
+
+    @api_call
+    async def catalogue(self, query: str, **variables: Any) -> dict[str, Any]:
+        """Run a built-in query for a public catalogue extension."""
+        return await self._catalogue(query, **variables)
+
+    async def _catalogue(self, document: str, **variables: Any) -> dict[str, Any]:
+        """Keep independent catalogue sections available after a partial failure."""
+        try:
+            return await self._graphql(document, variables)
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            _LOGGER.debug("Zvuk catalogue request failed (%s)", type(exc).__name__)
+            return {}
+
+    def _flat_track(self, t: dict[str, Any], album: dict[str, Any] | None = None) -> dict[str, Any]:
+        return catalog.flat_track(t, album)
+
+    def _release_page(self, artist: dict[str, Any], cursor: str | None) -> dict[str, Any]:
+        page = catalog.obj(artist.get("getCursorReleases"))
+        info = catalog.obj(page.get("page_info"))
+        releases = []
+        for row in catalog.items(page.get("releases", artist.get("releases"))):
+            year = self._year(row.get("date"))
+            kind = catalog.text(row.get("type")) or "album"
+            label = tr("Single") if kind == "single" else tr("Album")
+            releases.append(
+                {
+                    **catalog.card(row, "release"),
+                    "subtitle": f"{label} · {year}" if year else label,
+                    "year": year,
+                    "release_type": kind,
+                }
+            )
+        following = catalog.text(info.get("endCursor")).strip()
+        if not releases or info.get("hasNextPage") is not True or following == cursor:
+            following = ""
+        return {"releases": releases, "cursor": following or None}
+
+    @api_call
+    async def get_cards(self, kind: str, ids: list[str]) -> list[dict[str, Any]]:
+        """Read a page of share targets or library items, retaining user order."""
+        if len(ids) > 50 or not all(catalog.valid_id(i) for i in ids):
+            raise OperationError("invalid_catalogue_page")
+        if kind == "track":
+            return [
+                {
+                    **t,
+                    "id": str(t["id"]),
+                    "type": "track",
+                    "pt": "track",
+                    "artists": [a["title"] for a in t["artists"]],
+                }
+                for t in await self.get_tracks(ids)
+            ]
+        if kind not in ("artist", "release", "playlist"):
+            raise OperationError("unknown_music_type")
+        field = "get" + kind.title() + "s"
+        query = f"query Library($ids:[ID!]!) {{ {field}(ids:$ids) {{ id title image {{ src palette }} }} }}"
+        data = await self._graphql(query, {"ids": ids})
+        cards = {str(r["id"]): catalog.card(r, kind) for r in catalog.items(data.get(field))}
+        return [cards[i] for i in ids if i in cards]
+
+    @api_call
+    async def get_discography(self, artist_id: str, cursor: str | None = None) -> dict[str, Any]:
+        """Read the next page of releases using the opaque cursor."""
+        if not catalog.valid_id(artist_id):
+            return {"releases": [], "cursor": None}
+        data = await self._catalogue(catalog.DISCOGRAPHY, ids=[str(artist_id)], cursor=cursor)
+        return self._release_page(catalog.by_id(data.get("getArtists"), artist_id), cursor)
+
+    @api_call
+    async def get_artist(self, artist_id: str) -> dict[str, Any] | None:
+        """Get genres, related artists, top tracks and the first discography page."""
+        if not catalog.valid_id(artist_id):
+            return None
+        data = await self._catalogue(catalog.ARTIST, ids=[str(artist_id)], cursor=None)
+        artist = catalog.by_id(data.get("getArtists"), artist_id)
+        if not artist:
+            return None
+        genres = [
+            catalog.text(g.get("rname")) or catalog.text(g.get("name"))
+            for g in catalog.rows(artist.get("genres"))
+            if isinstance(g, dict)
+        ]
+        return {
+            **catalog.card(artist, "artist"),
+            **self._release_page(artist, None),
+            "genres": [name for name in genres if name],
+            "related_artists": [
+                catalog.card(item, "artist") for item in catalog.items(artist.get("relatedArtists"))
+            ],
+            "tracks": [self._flat_track(t) for t in catalog.items(artist.get("popularTracks"))],
+        }
+
+    @api_call
+    async def get_release(self, release_id: str) -> dict[str, Any] | None:
+        """Get release details and the full track listing."""
+        if not catalog.valid_id(release_id):
+            return None
+        data = await self._catalogue(_GET_RELEASE_QUERY, ids=[str(release_id)])
+        release = catalog.by_id(data.get("getReleases"), release_id)
+        if not release:
+            return None
+        album = catalog.card(release, "release")
+        artists = [
+            {"id": str(a["id"]), "title": catalog.text(a.get("title"))}
+            for a in catalog.items(release.get("artists"))
+        ]
+        return {
+            **album,
+            "year": self._year(release.get("date")),
+            "release_type": catalog.text(release.get("type")) or "album",
+            "artists": artists,
+            "artist": ", ".join(a["title"] for a in artists if a["title"]),
+            "tracks": [self._flat_track(t, album) for t in catalog.items(release.get("tracks"))],
+        }
+
+    @api_call
+    async def get_playlist(self, playlist_id: str, offset: int = 0) -> dict[str, Any] | None:
+        """Get a public playlist page, including unavailable slots in the next offset."""
+        if not catalog.valid_id(playlist_id) or type(offset) is not int or offset < 0:
+            return None
+        data = await self._catalogue(
+            catalog.PLAYLIST, ids=[str(playlist_id)], limit=catalog.PLAYLIST_LIMIT, offset=offset
+        )
+        playlist = catalog.by_id(data.get("getPlaylists"), playlist_id)
+        if playlist.get("isPublic") is not True:
+            return None
+        raw = catalog.rows(playlist.get("tracks"))
+        # Сервис вырезает недоступные треки после применения limit/offset.
+        # Смещение по длине ответа повторяет песни на стыках страниц.
+        end = offset + catalog.PLAYLIST_LIMIT
+        total = playlist.get("trackCount")
+        if type(total) is not int or total < 0:
+            total = offset + len(raw)
+        return {
+            **catalog.card(playlist, "playlist"),
+            "tracks": [self._flat_track(t) for t in catalog.items(raw)],
+            "total": total,
+            "offset": offset,
+            "next_offset": end if end < total else None,
+        }
+
+    @api_call
+    async def get_discover(self) -> dict[str, Any]:
+        """List recommendations and curated playlists available to guests."""
+        try:
+            async with asyncio.timeout(_REQUEST_TIMEOUT):
+                blocks = await self._catalogue(catalog.DISCOVER)
+                entries = catalog.obj(blocks.get("dynamicBlockV2")).get("items")
+                ids = [str(r["id"]) for r in catalog.items(entries)[:12]]
+                data = await self._catalogue(catalog.PUBLIC_PLAYLISTS, ids=ids)
+                return {"playlists": catalog.playlist_cards(data, ids)}
+        except TimeoutError:
+            return {"playlists": []}
+
+    @api_call
+    async def get_radio(
+        self,
+        kind: str,
+        seed: str = "",
+        cursor: int = 0,
+        mood: float = 0.5,
+        energy: float = 0.5,
+        popular: int | None = None,
+    ) -> dict[str, Any]:
+        """Start radio from a track or artist, or a mood-based guest wave."""
+        if type(cursor) is not int or cursor < 0:
+            raise OperationError("invalid_radio_offset")
+        if kind == "wave":
+            if not all(type(v) in (float, int) and 0 <= v <= 1 for v in (energy, mood)):
+                raise OperationError("invalid_mood")
+            options: dict[str, str | int] = {"mood": f"energy:{energy},fun:{mood}"}
+            if popular is not None:
+                if type(popular) is not int or popular not in (0, 1):
+                    raise OperationError("invalid_popularity")
+                options["popular"] = popular
+            data = await self._catalogue(catalog.WAVE, options=options)
+            raw = catalog.rows(data.get("personalWaveContent"))
+        elif kind in ("track", "artist") and catalog.valid_id(seed):
+            data = await self._catalogue(
+                catalog.RADIO, id=str(seed), type=kind.upper(), cursor=cursor
+            )
+            raw = catalog.rows(catalog.obj(data.get("recommenderRadio")).get("tracks"))
+        else:
+            raise OperationError("unknown_radio_source")
+        # recommenderRadio.cursor — размер порции, не абсолютная позиция.
+        return {
+            "tracks": [self._flat_track(t) for t in catalog.items(raw)],
+            "cursor": cursor + len(raw),
+        }
+
+    @api_call
+    async def quick_search(self, query: str, limit: int = 8) -> dict[str, Any]:
+        """Get search suggestions without extra artwork requests."""
+        if not query.strip():
+            return self._empty_search()
+        limit = min(20, max(1, limit))
+        try:
+            async with asyncio.timeout(3):
+                data = await self._catalogue(catalog.QUICK_SEARCH, query=query.strip(), limit=limit)
+        except TimeoutError:
+            return self._empty_search()
+        categories = {kind: key for kind, key, _ in _SEARCH_CATEGORIES}
+        raw: dict[str, Any] = {key: {"items": []} for key in categories.values()}
+        for item in catalog.items(catalog.obj(data.get("quickSearch")).get("content")):
+            kind = catalog.text(item.get("__typename")).lower()
+            if kind in categories:
+                raw.setdefault("best_item", {"doc_type": kind, "id": item["id"]})
+                raw[categories[kind]]["items"].append(item)
+        return self._normalize_search(raw, limit, graphql=True)
+
+    @api_call
+    async def dominant_cover_color(self, url: str) -> str | None:
+        """Return the dominant cover color as hex, caching by URL. Only permitted CDN URLs are fetched. Requires the optional covers extra."""
+        if not url or not _is_allowed_cover_url(url):
+            return None
+        if url in self._color_cache:
+            return self._color_cache[url]
+        try:
+            data = await self._fetch_cover_limited(url)
+        except httpx.HTTPError as exc:
+            # Сетевая ошибка ≠ not_found: не кэшируем, retry при следующем вызове.
+            _LOGGER.debug("Cover download failed (%s)", type(exc).__name__)
+            return None
+        color: str | None = None
+        if data is not None:
+            try:
+                color = await asyncio.get_running_loop().run_in_executor(
+                    None, _dominant_color_from_bytes, data
+                )
+            except (OSError, ValueError) as exc:
+                _LOGGER.debug("Cover decoding failed (%s)", type(exc).__name__)
+        if len(self._color_cache) >= _COLOR_CACHE_MAX:
+            self._color_cache.pop(next(iter(self._color_cache)))
+        self._color_cache[url] = color
+        return color
+
+    async def _fetch_cover_limited(self, url: str) -> bytes | None:
+        """Stream the cover with a size limit, including responses without Content-Length."""
+        async with self._http().stream("GET", url) as resp:
+            resp.raise_for_status()
+            if not _is_allowed_cover_url(str(resp.url)):
+                return None
+            if (size := resp.headers.get("content-length")) is not None:
+                if not size.isdecimal() or len(size) > 10 or int(size) > _MAX_COVER_BYTES:
+                    return None
+            buf = bytearray()
+            async with aclosing(cast(AsyncGenerator[bytes, None], resp.aiter_bytes())) as chunks:
+                async for chunk in chunks:
+                    if len(buf) + len(chunk) > _MAX_COVER_BYTES:
+                        return None
+                    buf += chunk
+            return bytes(buf)
+
+    @api_call
+    async def search(self, query: str, limit: int = 8) -> dict[str, Any]:
+        """REST + GraphQL search with copied 60s fresh / 15min transient stale LRU.
+
+        The public shape stays {best, artists, releases, tracks, playlists}.
+        One total deadline includes lock wait, token, retries and cover enrichment.
+        """
+        query = query.strip()
+        if not query:
+            return self._empty_search()
+        limit = max(1, min(int(limit), 100))
+        key = (query, limit)
+        # No await: a fresh hit need not wait for an unrelated colliding stripe.
+        cached = self._search_cache.get(key)
+        if cached and monotonic() - cached[0] < _SEARCH_FRESH:
+            self._search_cache.move_to_end(key)
+            return deepcopy(cached[1])
+        out: dict[str, Any] | None = None
+        source_tasks: list[asyncio.Task] = []
+        try:
+            async with asyncio.timeout(_SEARCH_TIMEOUT):
+                async with self._search_locks[hash(key) % len(self._search_locks)]:
+                    cached = self._search_cache.get(key)
+                    if cached and monotonic() - cached[0] < _SEARCH_FRESH:
+                        self._search_cache.move_to_end(key)
+                        return deepcopy(cached[1])
+                    async with asyncio.TaskGroup() as group:
+                        rest = group.create_task(self._search_source(query, limit, False))
+                        gql = group.create_task(self._search_source(query, limit, True))
+                        source_tasks = [rest, gql]
+                    sources = [rest.result(), gql.result()]
+                    results = [result for result, _ in sources if result is not None]
+                    if not results:
+                        if all(exc is not None and self._transient(exc) for _, exc in sources):
+                            return self._stale_search(key)
+                        return self._empty_search()
+                    out = self._merge_search(results, limit)
+                    await self._enrich_search_covers(out)
+                    self._cache_search(key, out)
+                    return out
+        except TimeoutError:
+            # TaskGroup has cancelled and joined unfinished providers. A completed
+            # provider remains useful even when its sibling exceeded the deadline.
+            completed = [task.result() for task in source_tasks if not task.cancelled()]
+            results = [result for result, _ in completed if result is not None]
+            if out is None and results:
+                out = self._merge_search(results, limit)
+            if out is not None:
+                # Enrichment and the other provider cannot erase already found music.
+                self._cache_search(key, out)
+                return out
+            if any(not self._transient(exc) for _, exc in completed):
+                return self._empty_search()
+            return self._stale_search(key)
+
+    def _cache_search(self, key: tuple[str, int], out: dict[str, Any]) -> None:
+        """Atomic, non-awaiting LRU update; store a private copy of a success."""
+        self._search_cache[key] = (monotonic(), deepcopy(out))
+        self._search_cache.move_to_end(key)
+        while len(self._search_cache) > _SEARCH_CACHE_MAX:
+            self._search_cache.popitem(last=False)
+
+    def _stale_search(self, key: tuple[str, int]) -> dict[str, Any]:
+        """Return a copy only while the last success is within the stale window."""
+        cached = self._search_cache.get(key)
+        if cached and monotonic() - cached[0] < _SEARCH_STALE:
+            self._search_cache.move_to_end(key)
+            return deepcopy(cached[1])
+        return self._empty_search()
+
+    async def _search_source(
+        self, query: str, limit: int, graphql: bool
+    ) -> tuple[dict[str, Any] | None, BaseException | None]:
+        """Keep expected provider failures distinct from valid empty results."""
+        try:
+            if graphql:
+                data = await self._graphql(_SEARCH_QUERY, {"query": query, "limit": limit})
+                raw = data.get("search")
+            else:
+                resp = await self._request(
+                    "GET",
+                    SEARCH_URL,
+                    auth=tiny.SEARCH.requires_token,
+                    params=tiny.SearchParams(
+                        query=query,
+                        type=",".join(cat[0] for cat in _SEARCH_CATEGORIES),
+                        limit=limit,
+                    ),
+                )
+                body = resp.json()
+                if not isinstance(body, dict):
+                    raise OperationError("invalid_rest_response")
+                result = body.get("result")
+                raw = result.get("search") if isinstance(result, dict) else None
+            if not isinstance(raw, dict):
+                raise OperationError("missing_search")
+            return self._normalize_search(raw, limit, graphql), None
+        except (httpx.HTTPError, ValueError, TypeError, TimeoutError) as exc:
+            _LOGGER.debug(
+                "Zvuk search via %s failed (%s)",
+                "GraphQL" if graphql else "REST",
+                type(exc).__name__,
+            )
+            return None, exc
+
+    def _normalize_search(self, raw: dict[str, Any], limit: int, graphql: bool) -> dict[str, Any]:
+        """Normalize the two catalogue schemas into existing panel items."""
+        out = self._empty_search()
+        best = raw.get("best_item")
+        kinds = {cat[0] for cat in _SEARCH_CATEGORIES}
+        if (
+            isinstance(best, dict)
+            and catalog.text(best.get("doc_type")) in kinds
+            and catalog.valid_id(best.get("id"))
+        ):
+            out["best"] = {"type": best["doc_type"], "id": str(best["id"])}
+        for kind, key, pt in _SEARCH_CATEGORIES:
+            section = raw.get(key)
+            items = section.get("items") if isinstance(section, dict) else []
+            if not isinstance(items, list):
+                continue
+            seen: set[str] = set()
+            for row in items:
+                if not isinstance(row, dict):
+                    continue
+                ident = row.get("id")
+                if not catalog.valid_id(ident):
+                    continue
+                ident = str(ident)
+                if ident in seen:
+                    continue
+                seen.add(ident)
+                normalized = dict(row)
+                normalized["title"] = row.get("title") if isinstance(row.get("title"), str) else ""
+                if graphql:
+                    artists = row.get("artists")
+                    normalized["aname"] = (
+                        ", ".join(
+                            artist["title"]
+                            for artist in artists
+                            if isinstance(artist, dict) and isinstance(artist.get("title"), str)
+                        )
+                        if isinstance(artists, list)
+                        else None
+                    )
+                elif not isinstance(row.get("aname"), str):
+                    normalized["aname"] = None
+                item = self._search_item(normalized, kind, pt)
+                if graphql:
+                    source = row.get("release") if kind == "track" else row
+                    artwork = catalog.artwork(catalog.obj(source))
+                    item["cover_url"] = artwork["cover_url"]
+                    if artwork["palette"]:
+                        item["palette"] = artwork["palette"]
+                out[key].append(item)
+                if len(out[key]) >= limit:
+                    break
+        return out
+
+    def _merge_search(self, results: list[dict[str, Any]], limit: int) -> dict[str, Any]:
+        """Prefer REST metadata, fill missing fields and append unique GQL items."""
+        out = self._empty_search()
+        for result in results:
+            if out["best"] is None:
+                out["best"] = result["best"]
+            for _, key, _ in _SEARCH_CATEGORIES:
+                by_id = {item["id"]: item for item in out[key]}
+                for item in result[key]:
+                    previous = by_id.get(item["id"])
+                    if previous is not None:
+                        for field in (
+                            "palette",
+                            "cover_url",
+                            "subtitle",
+                            "artist",
+                            "duration",
+                            "title",
+                        ):
+                            if not previous.get(field) and item.get(field):
+                                previous[field] = item[field]
+                    elif len(out[key]) < limit:
+                        copied = dict(item)
+                        out[key].append(copied)
+                        by_id[item["id"]] = copied
+        return out
+
+    @staticmethod
+    def _empty_search() -> dict[str, Any]:
+        """Return an empty result containing all search categories."""
+        return {"best": None, "artists": [], "releases": [], "tracks": [], "playlists": []}
+
+    @staticmethod
+    def _search_item(it: dict[str, Any], doc_type: str, pt: str) -> dict[str, Any]:
+        """Normalize a Tiny search item before fetching artwork."""
+        aname = it.get("aname")
+        if doc_type == "artist":
+            subtitle = tr("Artist")
+        elif doc_type == "playlist":
+            n = it.get("tracks_number")
+            subtitle = playlist_label(n)
+        elif doc_type == "release":
+            subtitle = f"{aname} · {tr('Album')}" if aname else tr("Album")
+        else:  # track
+            subtitle = aname or ""
+        return {
+            "id": str(it["id"]),
+            "type": doc_type,
+            "title": it.get("title") or "",
+            "subtitle": subtitle,
+            "artist": aname,
+            "cover_url": None,
+            "pt": pt,
+            "explicit": bool(it.get("explicit")),
+            "duration": catalog.duration(it.get("duration")),
+        }
+
+    async def _enrich_search_covers(self, out: dict[str, Any]) -> None:
+        """Fetch artwork for artists, releases and tracks concurrently."""
+
+        async def enrich(key: str, query: str, gql_key: str) -> None:
+            items = [it for it in out.get(key) or [] if not it.get("cover_url")]
+            ids = [it["id"] for it in items]
+            if not ids:
+                return
+            try:
+                data = await self._graphql(query, {"ids": ids})
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
+                _LOGGER.debug("Could not fetch %s artwork (%s)", key, type(exc).__name__)
+                return
+            covers = {
+                str(row["id"]): catalog.artwork(row) for row in catalog.items(data.get(gql_key))
+            }
+            for it in items:
+                it.update(covers.get(it["id"], {}))
+
+        await asyncio.gather(
+            enrich("artists", _GET_ARTISTS_QUERY, "getArtists"),
+            enrich("releases", _GET_RELEASES_QUERY, "getReleases"),
+            self._enrich_track_covers(out.get("tracks") or []),
+        )
+
+    async def _enrich_track_covers(self, tracks: list[dict[str, Any]]) -> None:
+        """Resolve track covers through their releases using getTracks."""
+        tracks = [it for it in tracks if not it.get("cover_url")]
+        ids = [it["id"] for it in tracks]
+        if not ids:
+            return
+        try:
+            metas = await self.get_tracks(ids)
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            _LOGGER.debug("Could not fetch track artwork (%s)", type(exc).__name__)
+            return
+        covers = {str(m["id"]): m for m in metas}
+        for it in tracks:
+            if meta := covers.get(it["id"]):
+                it["cover_url"] = meta["cover_url"]
+                it["palette"] = meta["palette"]
+
+    @api_call
+    async def search_first_deeplink(self, query: str) -> str | None:
+        """Return a playback link for the best matching item or the first playable result."""
+        result = await self.search(query, limit=1)
+        best = result.get("best")
+        if isinstance(best, dict) and best.get("id"):
+            for doc_type, _key, pt in _SEARCH_CATEGORIES:
+                if doc_type == best["type"]:
+                    return self.deeplink_for(pt, best["id"])
+        for _doc_type, key, pt in _SEARCH_CATEGORIES:
+            items = result.get(key) or []
+            if items:
+                return self.deeplink_for(pt, items[0]["id"])
+        return None
+
+    @staticmethod
+    def parse_zvuk_url(url_or_id: str, kind: str | None = None) -> zvuk_links.Target | None:
+        """Parse a direct link or typed identifier without making a network request."""
+        return zvuk_links.parse(url_or_id, kind)
+
+    @api_call
+    async def resolve_link(self, url: str) -> zvuk_links.Target | None:
+        """Resolve supported short links without sending the catalogue cookies or token."""
+        return await zvuk_links.resolve(
+            url, _BROWSER_UA, ssl_context=self._ssl_context, transport=self._transport
+        )
+
+    @staticmethod
+    def build_deeplink(pt: str, id_param: str, value: str) -> str:
+        """Build a staros music deep link from its type, ID parameter and value."""
+        return f"staros://music?{id_param}={value}&pt={pt}"
+
+    @staticmethod
+    def deeplink_for(pt: str | None, content_id: str | None) -> str | None:
+        """Build a deep link only for a valid content type and ID."""
+        pt_norm = (pt or "").lower()
+        cid = str(content_id) if content_id is not None else ""
+        if pt_norm not in _VALID_PT or not cid.isdigit():
+            return None
+        id_param = "tid" if pt_norm in _PT_TID else "pid"
+        return ZvukClient.build_deeplink(pt_norm, id_param, cid)

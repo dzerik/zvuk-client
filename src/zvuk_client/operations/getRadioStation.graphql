@@ -1,0 +1,21 @@
+query getRadioStation($ids: [ID!]!) {
+  getRadioStations(ids: $ids) {
+    id
+    name
+    radioLogoBlack {
+      png
+      svg
+    }
+    radioLogoColored {
+      png
+      svg
+    }
+    radioLogoWhite {
+      png
+      svg
+    }
+    metaDataUrl
+    source
+    __typename
+  }
+}

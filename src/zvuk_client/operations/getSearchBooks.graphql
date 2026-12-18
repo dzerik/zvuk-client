@@ -1,0 +1,26 @@
+query getSearchBooks($query: String, $limit: Int, $booksCursor: Cursor = null) {
+  search(query: $query) {
+    books(limit: $limit, cursor: $booksCursor) {
+      page {
+        cursor
+      }
+      items {
+        ...CommonBookData
+      }
+    }
+  }
+}
+
+fragment CommonBookData on Book {
+  id
+  title
+  bookAuthors {
+    id
+    rname
+  }
+  image {
+    src
+  }
+  mark
+  explicit
+}

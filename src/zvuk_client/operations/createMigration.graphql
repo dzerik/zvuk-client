@@ -1,0 +1,9 @@
+mutation createMigration($links: [String!]!) {
+  migration {
+    createMigration(links: $links) {
+      retryTime
+      migrationIds
+      status
+    }
+  }
+}

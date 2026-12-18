@@ -1,0 +1,5 @@
+mutation removePlaylist($id: ID!) {
+  playlist {
+    delete(id: $id)
+  }
+}

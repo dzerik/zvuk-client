@@ -1,0 +1,5 @@
+mutation setProfileSettings($name: String, $description: String) {
+  profile {
+    update(description: $description, name: $name)
+  }
+}

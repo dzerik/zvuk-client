@@ -1,0 +1,8 @@
+query getPopularSearches($cursor: PageCursor = null, $explicit: Boolean, $limit: PositiveInt) {
+  popularSearches(explicit: $explicit, limit: $limit, cursor: $cursor) {
+    cursor
+    items {
+      text
+    }
+  }
+}
