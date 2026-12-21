@@ -1,0 +1,51 @@
+name: Security
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit dependencies (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -r .github/requirements.txt
+      - name: Resolve runtime, optional, test and build dependencies
+        run: |
+          python -I - <<'PY' > "$RUNNER_TEMP/requirements.txt"
+          import tomllib
+          with open("pyproject.toml", "rb") as f:
+              config = tomllib.load(f)
+          project = config["project"]
+          print(*project["dependencies"], sep="\n")
+          for extra in project["optional-dependencies"].values():
+              print(*extra, sep="\n")
+          print(*config["build-system"]["requires"], "build", "twine", sep="\n")
+          PY
+          python -m pip install --dry-run --ignore-installed \
+            --report "$RUNNER_TEMP/resolved.json" -r "$RUNNER_TEMP/requirements.txt"
+          jq -er '.install[] | "\(.metadata.name)==\(.metadata.version) --hash=sha256:\(.download_info.archive_info.hashes.sha256)"' \
+            "$RUNNER_TEMP/resolved.json" > "$RUNNER_TEMP/resolved.txt"
+          wc -l "$RUNNER_TEMP/resolved.txt"
+      - name: Audit the full resolution without resolving it again
+        run: |
+          pip-audit --strict --disable-pip --require-hashes --progress-spinner off \
+            -r "$RUNNER_TEMP/resolved.txt"

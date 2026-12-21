@@ -17,6 +17,7 @@ from time import monotonic
 
 import httpx
 
+from ._http import is_identity
 from ._recording import normalized, same_duration
 from .lyrics import Line, Lyrics, cached_lines, parse_lrc
 
@@ -105,10 +106,7 @@ class LyricsFallback:
         )
         response = await self._transport.handle_async_request(request)
         try:
-            if (
-                response.status_code != 200
-                or response.headers.get("content-encoding", "identity") != "identity"
-            ):
+            if response.status_code != 200 or not is_identity(response):
                 return None
             body = bytearray()
             async for chunk in response.aiter_bytes():

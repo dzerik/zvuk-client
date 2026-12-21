@@ -16,6 +16,7 @@ from . import device, recommendations
 from . import zvuk_catalogue as catalog
 from . import zvuk_personal_queries as query
 from . import zvuk_social as social
+from ._http import identity_hooks, tls_verify
 from ._i18n import Localized
 from ._rate import RateLimit
 from .errors import PersonalError as PersonalError
@@ -200,11 +201,12 @@ class PersonalZvuk(Localized):
         self._transport = transport
         self._ssl_context = ssl_context
         self._http = httpx.AsyncClient(
+            event_hooks=identity_hooks(),
             base_url=tiny.BASE_URL,
             headers={"User-Agent": catalog.USER_AGENT, **device.headers(device_id, self.language)},
             follow_redirects=False,
             transport=transport,
-            verify=ssl_context or True,
+            verify=tls_verify(ssl_context),
             timeout=10,
             trust_env=False,
         )

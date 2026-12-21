@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from . import zvuk_catalogue as cat
+from ._http import identity_hooks, tls_verify
 from .discovery import document
 from .errors import OperationError
 
@@ -131,8 +132,9 @@ async def atlas(
     # Keep cookies returned by Atlas out of the main account session.
     if account._atlas is None:
         account._atlas = httpx.AsyncClient(
+            event_hooks=identity_hooks(),
             transport=account._transport,
-            verify=account._ssl_context or True,
+            verify=tls_verify(account._ssl_context),
             trust_env=False,
             timeout=10,
         )

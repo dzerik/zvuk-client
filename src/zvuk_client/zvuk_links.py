@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 
 import httpx
 
+from ._http import identity_hooks, tls_verify
 from .zvuk_catalogue import valid_id
 
 Target = tuple[str, str, str]
@@ -96,9 +97,10 @@ async def resolve(
         async with (
             asyncio.timeout(6),
             httpx.AsyncClient(
+                event_hooks=identity_hooks(),
                 follow_redirects=False,
                 trust_env=False,
-                verify=ssl_context or True,
+                verify=tls_verify(ssl_context),
                 transport=transport,
             ) as client,
         ):

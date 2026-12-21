@@ -3,6 +3,23 @@
 Security fixes target the latest release on the current major line. Before the
 first publication, report problems against the default branch.
 
+## Automated checks
+
+GitHub runs CodeQL for Python and Actions. Dependabot checks Python packages
+and Actions weekly and can open security updates as advisories become available.
+The dependency review check fails on new vulnerabilities of low severity or higher.
+
+The [security workflow](.github/workflows/security.yml) audits a fresh resolution
+of all extras, runtime, test and build dependencies on Python 3.11–3.14.
+It runs daily, on pull requests, on pushes to main and before publication.
+A failed audit blocks publication. Applications should also audit their own
+installed versions, which may differ from the versions selected in CI.
+
+Advisory feeds may lag disclosure. Regression tests cover the HTTP response
+handling associated with [CVE-2026-142228](https://github.com/advisories/GHSA-f8mw-528c-5fc8)
+and [CVE-2026-142229](https://github.com/advisories/GHSA-43xr-r7wq-4q5v).
+Use the default transport or a transport that preserves the raw response stream.
+
 ## Reporting a vulnerability
 
 Use **Security → Report a vulnerability** on the repository when available.

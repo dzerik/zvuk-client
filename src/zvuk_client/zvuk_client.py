@@ -21,6 +21,7 @@ import httpx
 from . import _tiny as tiny
 from . import device, zvuk_links
 from . import zvuk_catalogue as catalog
+from ._http import identity_hooks, tls_verify
 from ._i18n import Localized, playlist_label, tr
 from ._rate import RateLimit
 from .discovery import Discovery
@@ -170,8 +171,9 @@ class ZvukClient(Localized):
         """Lazily create the connection pool and guest cookie jar."""
         if self._client is None:
             self._client = httpx.AsyncClient(
+                event_hooks=identity_hooks(),
                 follow_redirects=False,
-                verify=self._ssl_context or True,
+                verify=tls_verify(self._ssl_context),
                 transport=self._transport,
                 trust_env=False,
                 timeout=_TIMEOUT,
@@ -205,6 +207,8 @@ class ZvukClient(Localized):
     @staticmethod
     def _transient(exc: BaseException) -> bool:
         """Only explicitly recoverable failures may use stale search results."""
+        if isinstance(exc, httpx.DecodingError):
+            return False
         if isinstance(exc, RateLimitError):
             return True
         if isinstance(exc, TransportError):

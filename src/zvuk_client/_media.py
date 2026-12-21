@@ -13,6 +13,7 @@ from urllib.parse import urljoin
 import httpx
 import m3u8
 
+from ._http import is_identity, tls_verify
 from ._i18n import Localized
 from ._probe import PROBE_SIZE, AudioInfo, identify, metadata_offset
 from .errors import OperationError, TransportError
@@ -39,7 +40,7 @@ def allowed(url: str) -> bool:
 
 def _expected(response: httpx.Response, span: Span | None, language: str) -> int | None:
     error = OperationError("range_mismatch", language=language)
-    if response.headers.get("content-encoding", "identity").lower() != "identity":
+    if not is_identity(response):
         raise error
     length = response.headers.get("content-length")
     if length is not None and not re.fullmatch(r"[0-9]{1,19}", length):
@@ -90,7 +91,9 @@ class Media(Localized):
         if self._transport is None:
             # AsyncClient logs the complete signed URL at INFO. The raw transport
             # has neither request logging nor a cookie jar.
-            self._transport = httpx.AsyncHTTPTransport(verify=self._ssl or True, trust_env=False)
+            self._transport = httpx.AsyncHTTPTransport(
+                verify=tls_verify(self._ssl), trust_env=False
+            )
         headers = {"Accept-Encoding": "identity"}
         if span is not None:
             headers["Range"] = f"bytes={span[0]}-{span[1] if span[1] is not None else ''}"

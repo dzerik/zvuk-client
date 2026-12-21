@@ -210,6 +210,9 @@ Catch `ZvukError` for SDK errors. Use the exception type and `error.code` for de
 | `OperationError` | `missing_variable`, `invalid_variable`, `confirmation_required` |
 | `TransportError` | `timeout`, `connection_failed`, `http_error`. Read `status` for the HTTP status when available. |
 
+The client requests uncompressed HTTP responses. If a server or proxy applies
+a content encoding anyway, the client rejects the response before reading its body.
+
 ## Command line
 
 ```bash

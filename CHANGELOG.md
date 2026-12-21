@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 1.1.1
+
+### Security
+
+* Request uncompressed HTTP responses and reject unexpected content encodings
+  before reading response bodies. This mitigates CVE-2026-142228 and
+  CVE-2026-142229 in HTTPX for requests made by this client.
+* Check dependency changes in pull requests and audit resolved Python packages
+  on every pull request, push to main, daily schedule and before publishing.
+
 ## 1.1.0
 
 ### Added

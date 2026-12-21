@@ -13,6 +13,7 @@ from uuid import uuid4
 import httpx
 
 from . import device
+from ._http import is_identity, tls_verify
 from ._i18n import Localized
 from ._rate import RateLimit
 from .errors import OperationError, TransportError, api_call
@@ -81,7 +82,9 @@ class DeviceLogin(Localized):
         if self._closed:
             raise OperationError("login_expired")
         if self._transport is None:
-            self._transport = httpx.AsyncHTTPTransport(verify=self._ssl or True, trust_env=False)
+            self._transport = httpx.AsyncHTTPTransport(
+                verify=tls_verify(self._ssl), trust_env=False
+            )
         headers = {
             "User-Agent": USER_AGENT,
             "Accept": "application/json",
@@ -118,6 +121,8 @@ class DeviceLogin(Localized):
                         raise OperationError("login_failed")
                     request.headers.pop("Cookie", None)
                 try:
+                    if not is_identity(response):
+                        raise OperationError("login_failed")
                     raw = bytearray()
                     async for chunk in response.aiter_bytes(4096):
                         raw.extend(chunk)
