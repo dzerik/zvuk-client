@@ -38,7 +38,7 @@ zvuk-client = "zvuk_client.cli:main"
 [project.optional-dependencies]
 migration = ["yandex-music>=3.2.2,<4"]
 covers = ["Pillow>=10"]
-test = ["Babel==2.19.0", "pytest>=8", "pytest-asyncio>=0.24", "respx>=0.21", "Pillow>=10", "graphql-core>=3.2.6,<3.3", "jsonschema>=4.18", "openapi-spec-validator>=0.7,<1", "ruff==0.17.8", "mypy>=1.15"]
+test = ["Babel==2.19.0", "pytest>=8", "pytest-asyncio>=0.24", "respx>=0.21", "Pillow>=10", "graphql-core>=3.2.6,<3.4", "jsonschema>=4.18", "openapi-spec-validator>=0.7,<1", "ruff==0.17.8", "mypy>=1.15"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/zvuk_client"]
