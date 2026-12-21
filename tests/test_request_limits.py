@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-import time
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
-from zvuk_client import Client, OperationError, PersonalError
+from zvuk_client import Client, OperationError, PersonalError, _rate
 
 from .test_api import TOKEN, USER
 
@@ -20,11 +20,31 @@ def test_invalid_rates_are_rejected_before_use(rate):
     assert err.value.code == "invalid_rate_limit"
 
 
-async def test_one_budget_for_concurrent_requests_and_session_setup():
+@pytest.mark.parametrize("setup_delay", [0.0, 0.05])
+async def test_one_budget_for_concurrent_requests_and_session_setup(monkeypatch, setup_delay):
+    now = 0.0
     starts = []
+    build_request = httpx.AsyncClient.build_request
+
+    def prepare(client, *args, **kwargs):
+        nonlocal now
+        request = build_request(client, *args, **kwargs)
+        # A slow first request must not consume the interval before it is sent.
+        if request.url.path.endswith("/profile"):
+            now += setup_delay
+        return request
+
+    async def advance(delay):
+        nonlocal now
+        await asyncio.sleep(0)
+        now += delay
+
+    monkeypatch.setattr(httpx.AsyncClient, "build_request", prepare)
+    monkeypatch.setattr(_rate, "monotonic", lambda: now)
+    monkeypatch.setattr(_rate, "asyncio", SimpleNamespace(Lock=asyncio.Lock, sleep=advance))
 
     async def serve(req):
-        starts.append(time.monotonic())
+        starts.append(now)
         if req.url.path.endswith("/profile"):
             return httpx.Response(
                 200, json={"result": USER if "x-auth-token" in req.headers else {"token": "guest"}}
@@ -46,7 +66,7 @@ async def test_one_budget_for_concurrent_requests_and_session_setup():
         await asyncio.gather(c.account.validate(), c.catalogue.get_token(), c.login.start())
         await asyncio.gather(c.get_track(42), c.get_track(42))
     assert len(starts) == 6
-    assert min(b - a for a, b in zip(starts, starts[1:], strict=False)) >= 0.015
+    assert min(b - a for a, b in zip(starts, starts[1:], strict=False)) == pytest.approx(0.02)
 
 
 @pytest.mark.parametrize("mode", ["guest", "account", "login"])

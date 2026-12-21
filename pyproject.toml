@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "zvuk-client"
-version = "1.1.1"
+version = "1.1.2"
 description = "Unofficial Python client for the Zvuk music service with synchronous and asynchronous APIs"
 readme = "README.md"
 requires-python = ">=3.11"

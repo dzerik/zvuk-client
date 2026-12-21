@@ -105,8 +105,8 @@ class DeviceLogin(Localized):
             async with asyncio.timeout(12):
                 cookies = self._cookies
                 for attempt in range(2):
-                    await self._rate.wait()
                     cookies.set_cookie_header(request)
+                    await self._rate.wait()
                     response = await self._transport.handle_async_request(request)
                     response.request = request
                     cookies.extract_cookies(response)

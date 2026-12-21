@@ -248,14 +248,15 @@ class PersonalZvuk(Localized):
         body = None
         try:
             async with asyncio.timeout(12):
-                await self._rate.wait(personal=True)
-                response = await self._http.request(
+                request = self._http.build_request(
                     "POST" if payload is not None else "GET",
                     path,
                     json=payload,
                     params=params,
                     headers={tiny.AUTH_HEADER: self._token},
                 )
+                await self._rate.wait(personal=True)
+                response = await self._http.send(request)
                 status = response.status_code
                 device.check_failure(response)
                 self._rate.observe(response, personal=True)
@@ -295,8 +296,9 @@ class PersonalZvuk(Localized):
     async def _open_session(self) -> None:
         """Initialize a dedicated cookie jar before sending credentials to the fixed API."""
         try:
+            request = self._http.build_request("GET", tiny.PROFILE.path)
             await self._rate.wait(personal=True)
-            response = await self._http.get(tiny.PROFILE.path)
+            response = await self._http.send(request)
             redirect = response.next_request
             if redirect is not None:
                 url = redirect.url

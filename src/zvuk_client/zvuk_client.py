@@ -231,8 +231,10 @@ class ZvukClient(Localized):
                     try:
                         headers = {tiny.AUTH_HEADER: token} if token else {}
                         headers.update(self._device_headers)
+                        client = self._http()
+                        request = client.build_request(method, url, headers=headers, **kwargs)
                         await self._rate.wait()
-                        resp = await self._http().request(method, url, headers=headers, **kwargs)
+                        resp = await client.send(request)
                         if url == PROFILE_URL and resp.has_redirect_location:
                             redirect = resp.next_request
                             if (
@@ -243,7 +245,7 @@ class ZvukClient(Localized):
                             ):
                                 raise OperationError("invalid_redirect")
                             await self._rate.wait()
-                            resp = await self._http().send(redirect)
+                            resp = await client.send(redirect)
                         device.check_failure(resp)
                         self._rate.observe(resp, last_attempt=attempt == 2)
                         if resp.status_code == 401 and auth and not refreshed:

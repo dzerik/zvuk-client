@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.1.2
+
+### Fixed
+
+* Apply the shared rate limit after preparing catalogue, account and QR login
+  requests. Slow request preparation could let two requests start back to back.
+
 ## 1.1.1
 
 ### Security
