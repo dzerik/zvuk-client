@@ -45,7 +45,27 @@ jobs:
           jq -er '.install[] | "\(.metadata.name)==\(.metadata.version) --hash=sha256:\(.download_info.archive_info.hashes.sha256)"' \
             "$RUNNER_TEMP/resolved.json" > "$RUNNER_TEMP/resolved.txt"
           wc -l "$RUNNER_TEMP/resolved.txt"
-      - name: Audit the full resolution without resolving it again
+      - name: Test the audit policy
+        run: python -I -m unittest discover -s .github -p test_audit_policy.py
+      - name: Identify runtime and build dependencies, including transitive ones
         run: |
+          python -I - <<'PY' > "$RUNNER_TEMP/required.txt"
+          import tomllib
+          with open("pyproject.toml", "rb") as f:
+              config = tomllib.load(f)
+          print(*config["project"]["dependencies"], sep="\n")
+          print(*config["build-system"]["requires"], "build", "twine", sep="\n")
+          PY
+          # Freeze the runtime and build graph at the exact versions under audit.
+          cut -d' ' -f1 "$RUNNER_TEMP/resolved.txt" > "$RUNNER_TEMP/pins.txt"
+          python -m pip install --dry-run --ignore-installed \
+            -c "$RUNNER_TEMP/pins.txt" -r "$RUNNER_TEMP/required.txt" \
+            --report "$RUNNER_TEMP/required.json"
+      - name: Audit the full resolution without resolving it again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=0
           pip-audit --strict --disable-pip --require-hashes --progress-spinner off \
-            -r "$RUNNER_TEMP/resolved.txt"
+            -r "$RUNNER_TEMP/resolved.txt" --format json --output "$RUNNER_TEMP/audit.json" || status=$?
+          python -I .github/audit_policy.py "$RUNNER_TEMP" "$status"

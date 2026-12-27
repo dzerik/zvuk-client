@@ -12,8 +12,16 @@ The dependency review check fails on new vulnerabilities of low severity or high
 The [security workflow](.github/workflows/security.yml) audits a fresh resolution
 of all extras, runtime, test and build dependencies on Python 3.11–3.14.
 It runs daily, on pull requests, on pushes to main and before publication.
-A failed audit blocks publication. Applications should also audit their own
-installed versions, which may differ from the versions selected in CI.
+The audit blocks publication for any runtime or build vulnerability, including
+transitive dependencies. It also blocks high, critical, unclassified and
+fixable findings across all extras and test tools. Missing metadata, incomplete
+scans and lookup failures fail the check.
+
+A finding limited to optional or test dependencies produces a visible warning
+only if a reviewed GitHub advisory confirms low or medium severity for that
+package and version, and neither source lists a patch. The pull request
+dependency review still blocks newly introduced vulnerabilities at low severity
+or higher. Applications should audit their installed versions separately.
 
 Advisory feeds may lag disclosure. Regression tests cover the HTTP response
 handling associated with [CVE-2026-142228](https://github.com/advisories/GHSA-f8mw-528c-5fc8)

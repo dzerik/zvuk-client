@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 1.1.4
+
+### Changed
+
+* Report low and moderate findings in optional or test-only dependencies as
+  warnings when no patch is available. Keep runtime and build dependencies
+  under strict review, including transitive dependencies.
+
 ## 1.1.3
 
 ### Fixed
