@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.1.5
+
+### Fixed
+
+* Synchronize the generated OpenAPI version with package metadata.
+
 ## 1.1.4
 
 ### Changed
