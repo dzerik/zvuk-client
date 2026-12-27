@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.1.3
+
+### Fixed
+
+* Support graphql-core 3.3 when generating operations without variable definitions.
+
 ## 1.1.2
 
 ### Fixed
