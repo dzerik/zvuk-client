@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## 1.1.5
+
+### Fixed
+
+* Synchronize the generated OpenAPI version with package metadata.
+
+## 1.1.4
+
+### Changed
+
+* Report low and moderate findings in optional or test-only dependencies as
+  warnings when no patch is available. Keep runtime and build dependencies
+  under strict review, including transitive dependencies.
+
+## 1.1.3
+
+### Fixed
+
+* Support graphql-core 3.3 when generating operations without variable definitions.
+
 ## 1.1.2
 
 ### Fixed

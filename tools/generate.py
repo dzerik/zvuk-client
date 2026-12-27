@@ -76,7 +76,7 @@ def generate() -> str:
             "remakeGenerativePlaylist",
         }
         params, variables, payload = [], [], []
-        for v in op.variable_definitions:
+        for v in op.variable_definitions or ():
             key = v.variable.name.value
             gql = print_ast(v.type)
             required = gql.endswith("!") and v.default_value is None
